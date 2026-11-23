@@ -3,7 +3,7 @@
 
 [接口目录](../../README_cn.md) · [设计](../../../core/adapter_cn.md) · [运行控制](../../../core/adapter_cn.md) · [English](../../../../docs/node/eos/hardware/camera.md)
 
-`eos.hardware.camera.device@v0.2` 是只读相机节点。原生预设提供一个 MuJoCo 自由旁观 JPEG 画面；当前 RoboCasa 预设提供三个 PandaOmron agent JPEG 画面及一个独立自由旁观画面。预设决定具体设备。类型声明 `jpeg` 和 `rgb8`，每个实例只声明实际提供的编码。
+`eos.hardware.camera.device@v0.2` 发布相机观测。原生预设提供一个 MuJoCo 自由旁观 JPEG 画面；当前 RoboCasa 预设提供三个 PandaOmron agent JPEG 画面及一个独立自由旁观画面。预设决定具体设备。类型声明 `jpeg` 和 `rgb8`，每个实例只声明实际提供的编码。
 
 | 预设 / 节点引用 | 设备 ID | 画面 |
 | --- | --- | --- |
@@ -63,6 +63,6 @@
 
 所有相机节点声明可调设置：`camera_width` 默认 1280、`camera_height` 默认 720（均为 64–2048 px 整数），`jpeg_quality` 默认 80（1–100 整数），`capture_frequency_hz` 默认 30（1–60 Hz 整数，实际速率仍受源上限约束）。预设使用同一声明默认值；修改节点后 Apply 并重新 Run 生效。宽高仍是保存配置中必须显式提供的服务输入。共享包配置不会覆盖单个相机。
 
-原生 `cam-0` 使用 MuJoCo 自由旁观视角。RoboCasa 新增独立的 `robocasa/camera/free`，使用真实 `mjCAMERA_FREE`，不是重命名 agent 相机。发现结果以 `view_role:"spectator"` 标记自由相机，以 `view_role:"agent"` 标记其余三个相机。机器人组合图只将自由相机送入人类 Vision 页面；agent 相机经 Vision pool 供模型读取。调整尺寸、质量、采样频率不会改变执行器能力清单摘要；改变选中相机设备集合仍改变清单。交互移动自由相机仍是单独的目标。RoboCasa JPEG 使用缓存测量的 simulation 时钟。
+原生 `cam-0` 使用 MuJoCo 自由旁观视角。RoboCasa 新增独立的 `robocasa/camera/free`，使用真实 `mjCAMERA_FREE`，不是重命名 agent 相机。发现结果以 `view_role:"spectator"` 标记自由相机，以 `view_role:"agent"` 标记其余三个相机。机器人组合图只将自由相机送入人类 Vision 页面；agent 相机经 Vision pool 供模型读取。调整尺寸、质量、采样频率不会改变执行器能力清单摘要；改变选中相机设备集合仍改变清单。旁观相机通过 EOS Monitor 准入路由支持交互位姿更新，固定 agent 相机仍为只读。参见[私有相机控制](../../../core/adapter_cn.md#virtual-camera-control)。RoboCasa JPEG 使用缓存测量的 simulation 时钟。
 
 高级节点字段 `observation.max_payload_bytes` 的当前相机默认值为 4 MiB，可与分辨率、质量及下游 pool 预算一起调整。适配器遵循 EOS 注入的输出上限，在发布前拒绝过大的编码帧；注册负载描述符表示支持上限而不是节点分配量。

@@ -135,7 +135,7 @@ bool BoundedId(const Struct& request, const char* key) {
 }
 const char* OperationKind(const std::string& op) {
   if (op == "health") return "";
-  if (op == "camera_capture") return "camera";
+  if (op == "camera_capture" || op == "camera_control") return "camera";
   if (op == "base_observe" || op == "base_move") return "base";
   if (op == "manipulator_observe" || op == "manipulator_move") return "manipulator";
   if (op == "gripper_observe" || op == "gripper_move") return "gripper";
@@ -343,9 +343,9 @@ void V2Server::HandleStrict(int fd, bool stop_lane,
   for (const auto& device : kSceneDevices) {
     if (node == device.id && scene_profile_ == device.profile &&
         (std::strcmp(kind, "") == 0 || kind == std::string(device.kind) ||
-         (std::strcmp(kind, "actuator") == 0 && (std::strcmp(device.kind, "base") == 0 ||
-                                                 std::strcmp(device.kind, "manipulator") == 0 ||
-                                                 std::strcmp(device.kind, "gripper") == 0)))) {
+         (std::strcmp(kind, "actuator") == 0 &&
+          (std::strcmp(device.kind, "base") == 0 || std::strcmp(device.kind, "manipulator") == 0 ||
+           std::strcmp(device.kind, "gripper") == 0)))) {
       matched = true;
       break;
     }
@@ -378,6 +378,53 @@ void V2Server::HandleStrict(int fd, bool stop_lane,
     if (stop_lane || node != "cam-0")
       (*reply.mutable_fields())["features"].mutable_list_value()->add_values()->set_string_value(
           "strict-stop-v1");
+    if (node == "cam-0")
+      (*reply.mutable_fields())["features"].mutable_list_value()->add_values()->set_string_value(
+          "virtual-camera-control-v1");
+    Set(&reply, "generation_id", generation_id_);
+    SendReply(fd, reply);
+    return;
+  }
+  if (op == "camera_control") {
+    if (String(request, "generation_id") != generation_id_ || !BoundedId(request, "session_id")) {
+      fail("invalid_request", "camera control requires current generation and session");
+      return;
+    }
+    const auto operation = String(request, "operation");
+    double sequence;
+    if (!Number(request, "sequence", &sequence) || sequence < 0 || sequence > 9007199254740991. ||
+        std::floor(sequence) != sequence ||
+        (operation != "acquire" && operation != "pose" && operation != "release")) {
+      fail("invalid_request", "invalid camera control operation or sequence");
+      return;
+    }
+    if (operation == "pose") {
+      CameraPose pose;
+      const auto* position = Field(request, "position");
+      if (!position || position->kind_case() != Value::kListValue ||
+          position->list_value().values_size() != 3 || !Number(request, "yaw_deg", &pose.yaw_deg) ||
+          !Number(request, "pitch_deg", &pose.pitch_deg)) {
+        fail("invalid_request", "invalid camera pose");
+        return;
+      }
+      for (int i = 0; i < 3; ++i) {
+        const auto& value = position->list_value().values(i);
+        if (value.kind_case() != Value::kNumberValue) {
+          fail("invalid_request", "invalid camera position");
+          return;
+        }
+        pose.position[i] = value.number_value();
+      }
+      if (!engine_.SetCameraPose(pose)) {
+        fail("invalid_request", "camera pose exceeds bounds");
+        return;
+      }
+    }
+    const auto pose = engine_.GetCameraPose();
+    SetArray(&reply, "position", pose.position);
+    Set(&reply, "yaw_deg", pose.yaw_deg);
+    Set(&reply, "pitch_deg", pose.pitch_deg);
+    Set(&reply, "accepted", true);
     Set(&reply, "generation_id", generation_id_);
     SendReply(fd, reply);
     return;

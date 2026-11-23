@@ -3,7 +3,7 @@
 
 [Interface index](../../README.md) · [Design](../../../core/adapter.md) · [Runtime control](../../../core/adapter.md) · [中文](../../../../docs_cn/node/eos/hardware/camera_cn.md)
 
-`eos.hardware.camera.device@v0.2` is a read-only camera node. The native preset offers one free spectator JPEG view of the MuJoCo scene; the current RoboCasa preset offers a separate free spectator view and three agent JPEG views of the PandaOmron robot. Select a preset to choose the actual camera devices. The type advertises both `jpeg` and `rgb8`; each instance advertises only the encoding it supplies.
+`eos.hardware.camera.device@v0.2` publishes camera observations. The native preset offers one free spectator JPEG view of the MuJoCo scene; the current RoboCasa preset offers a separate free spectator view and three agent JPEG views of the PandaOmron robot. Select a preset to choose the actual camera devices. The type advertises both `jpeg` and `rgb8`; each instance advertises only the encoding it supplies.
 
 | Preset / node ref | Device ID | Frame |
 | --- | --- | --- |
@@ -66,6 +66,6 @@ The current 0.2.8 candidate declares these node settings; the preset values come
 | `jpeg_quality` | 80 | integer 1–100 | JPEG bandwidth/quality on next Run |
 | `capture_frequency_hz` | 30 | integer 1–60 Hz | EOS sampling cadence on next Run; source ceilings still apply |
 
-The free view uses MuJoCo `mjCAMERA_FREE`, independent of every fixed agent camera. Discovery exports `view_role:"spectator"` for it and `view_role:"agent"` for agent cameras. The composed robot graph sends only the spectator view to human Vision and stores agent views in Vision pools for model observations. Camera rendering settings do not enter the robot capability manifest digest, so tuning resolution or quality does not change actuator identity. Selecting a different camera device set still changes the manifest. Interactive free-camera motion remains a separate target.
+The free view uses MuJoCo `mjCAMERA_FREE`, independent of every fixed agent camera. Discovery exports `view_role:"spectator"` for it and `view_role:"agent"` for agent cameras. The composed robot graph sends only the spectator view to human Vision and stores agent views in Vision pools for model observations. Camera rendering settings do not enter the robot capability manifest digest, so tuning resolution or quality does not change actuator identity. Selecting a different camera device set still changes the manifest. The spectator camera supports interactive pose updates through the admitted EOS Monitor route; fixed agent cameras remain read-only. See [private camera control](../../../core/adapter.md#virtual-camera-control).
 
 Advanced node field `observation.max_payload_bytes` defaults to 4 MiB per current camera. Operators may adjust it alongside quality/resolution and downstream pool budgets; the adapter honors the EOS-injected output bound and rejects an oversized encoded frame before emitting it. The registered payload descriptor remains a supported ceiling rather than a per-node allocation.

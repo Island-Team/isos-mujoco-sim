@@ -36,6 +36,37 @@ def main() -> None:
             frame, jpeg = request(path, "camera_capture", node="cam-0")
             assert (frame["width_px"], frame["height_px"]) == (1280, 720), frame
             assert jpeg[:2] == b"\xff\xd8" and jpeg[-2:] == b"\xff\xd9"
+            health, _ = request(path, "health", node="cam-0")
+            assert "virtual-camera-control-v1" in health["features"]
+            actuator_health, _ = request(path, "health", node="base-0")
+            assert "virtual-camera-control-v1" not in actuator_health["features"]
+            control = {"node": "cam-0", "generation_id": health["generation_id"],
+                       "session_id": "camera-test", "sequence": 0, "operation": "acquire"}
+            pose, _ = request(path, "camera_control", **control)
+            control.update(sequence=1, operation="pose", position=pose["position"],
+                           yaw_deg=pose["yaw_deg"] + 35, pitch_deg=pose["pitch_deg"])
+            updated, _ = request(path, "camera_control", **control)
+            assert updated["position"] == pose["position"]
+            _, changed = request(path, "camera_capture", node="cam-0")
+            assert changed != jpeg, "camera direction did not change rendered pixels"
+            control.update(sequence=2, position=[pose["position"][0] + .25, *pose["position"][1:]])
+            translated, _ = request(path, "camera_control", **control)
+            assert translated["position"] == control["position"]
+            _, moved_pixels = request(path, "camera_capture", node="cam-0")
+            assert moved_pixels != changed, "camera translation did not change rendered pixels"
+            control.update(sequence=3, operation="release")
+            released, _ = request(path, "camera_control", **control)
+            assert released["yaw_deg"] == updated["yaw_deg"]
+            for fields in ({"generation_id": "stale"}, {"pitch_deg": 90},
+                           {"position": [1001, 0, 0]}, {"sequence": 0.5},
+                           {"node": "arm-0"}):
+                try:
+                    request(path, "camera_control", **{**control, "operation": "pose", **fields})
+                except AssertionError:
+                    pass
+                else:
+                    raise AssertionError(f"invalid camera update accepted: {fields}")
+
         finally:
             process.send_signal(signal.SIGTERM)
             _, stderr = process.communicate(timeout=15)

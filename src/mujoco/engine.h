@@ -64,6 +64,11 @@ struct Score {
   double elapsed_s = 0;
 };
 
+struct CameraPose {
+  std::array<double, 3> position{};
+  double yaw_deg = 0, pitch_deg = 0;
+};
+
 struct RenderState;
 
 class SimEngine {
@@ -83,6 +88,8 @@ class SimEngine {
   std::uint64_t StopEpoch() const;
   Snapshot GetSnapshot() const;
   CameraFrame RenderCamera(std::optional<std::uint64_t> expected_stop_epoch = std::nullopt);
+  CameraPose GetCameraPose() const;
+  bool SetCameraPose(const CameraPose& pose);
   Score GetScore() const;
   void Step(int steps);
   bool MotionActive() const { return active_motion_.load(); }
@@ -104,6 +111,7 @@ class SimEngine {
   mjData_* data_ = nullptr;
   RenderState* render_state_ = nullptr;
   bool render_failed_ = false;
+  std::optional<CameraPose> camera_pose_;
   int joint_ids_[6]{}, actuator_ids_[6]{};
   int base_joint_ids_[3]{}, base_actuator_ids_[3]{};
   int gripper_actuator_id_ = -1, grip_site_id_ = -1, object_body_id_ = -1;
