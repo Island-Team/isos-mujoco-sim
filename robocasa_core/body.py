@@ -335,7 +335,8 @@ class BodyHardware:
         raise HardwareError("camera pose exceeds bounds")
       self._camera_pose = {"position": position.tolist(), "yaw_deg": yaw, "pitch_deg": pitch}
       width, height = self._camera_sizes[request["node"]]
-      self._observation[f"{request['node']}:free"] = self._render_spectator(width, height).copy()
+      # Match _filter's top-down RGB contract: MuJoCo reads bottom-up pixels.
+      self._observation[f"{request['node']}:free"] = self._render_spectator(width, height)[::-1].copy()
     if self._camera_pose is None:
       import mujoco
       camera = mujoco.MjvCamera()

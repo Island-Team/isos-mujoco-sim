@@ -28,6 +28,9 @@ try:
     before = hardware.status("robocasa/camera/free")["free"].copy()
     agent = hardware.status("robocasa/camera/agentview-left")["agentview-left"].copy()
     pose = hardware.camera_control({"node": "robocasa/camera/free", "operation": "acquire"})
+    hardware.camera_control({"node": "robocasa/camera/free", "operation": "pose", **pose})
+    same_pose = hardware.status("robocasa/camera/free")["free"]
+    assert abs(same_pose.astype(float) - before.astype(float)).mean() < 1, "control changed RGB row origin"
     hardware.camera_control({"node": "robocasa/camera/free", "operation": "pose",
                              **pose, "yaw_deg": pose["yaw_deg"] + 35})
     assert (hardware.status("robocasa/camera/free")["free"] != before).any()
