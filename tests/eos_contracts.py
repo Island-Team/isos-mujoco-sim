@@ -36,7 +36,8 @@ def graph_for(preset, definitions, mode=False):
         node = copy.deepcopy(selected["profile"])
         group = selected["group"]
         groups.setdefault(group, {"nodes": {}})["nodes"][node["id"]] = node
-        inputs = definitions[node["node_type"]]["inputs"]
+        inputs = [port for port in definitions[node["node_type"]]["inputs"]
+                  if port["data_class"] == "command"]
         if not inputs:
             continue
         command = next((port for port in inputs if mode and port["name"] == "mode"), inputs[0])
@@ -147,6 +148,8 @@ def main():
 
         sample = {"clock": "simulation", "source_time_ns": 1, "sequence": 1, "frame_id": "world"}
         payloads = {
+            "camera_control@v0.1": {"operation": "pose", "session_id": "camera-test", "sequence": 1,
+                                    "position": [1, 2, 3], "yaw_deg": 45, "pitch_deg": -20},
             "base_twist_command@v0.2": {"frame_id": "base_link", "vx_m_s": .1, "vy_m_s": 0,
                                         "yaw_rate_rad_s": 0, "lease_ms": 100},
             "joint_position_command@v0.2": {"joint_names": ["joint"], "position_rad": [.1]},
@@ -164,6 +167,13 @@ def main():
             validator = jsonschema.validators.validator_for(datatypes[datatype]["schema"])(datatypes[datatype]["schema"])
             validator.validate(payload)
             assert not validator.is_valid({**payload, "legacy_extra": True}), datatype
+        camera_schema = datatypes["camera_control@v0.1"]["schema"]
+        camera_validator = jsonschema.validators.validator_for(camera_schema)(camera_schema)
+        camera_payload = payloads["camera_control@v0.1"]
+        for changes in ({"pitch_deg": 90}, {"yaw_deg": 361}, {"position": [1001, 0, 0]},
+                        {"session_id": "with space"}, {"sequence": -1}, {"sequence": 1.5}):
+            assert not camera_validator.is_valid({**camera_payload, **changes}), changes
+        assert camera_validator.is_valid({"operation": "acquire", "session_id": "camera-test", "sequence": 0})
         write_json(output / "payloads.json", payloads)
         print(f"EOS hardware interop: seven registered types, {count} graph admission cases, "
               f"{len(payloads)} standard payload schemas: PASS")

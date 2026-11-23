@@ -245,6 +245,14 @@ class NodeContributionTests(unittest.TestCase):
     for definition in definitions.values():
       self.assertEqual(definition["layer"], "hardware")
       for port in definition["inputs"]:
+        if definition["kind"] == "camera":
+          self.assertEqual(port, {
+            "name": "control", "data_type": "camera_control@v0.1", "required": False,
+            "description": "Admitted spectator pose updates handled by the EOS camera service owner",
+            "transport": "in_process", "delivery_mode": "event", "data_class": "event",
+            "contract": {"owner": "isos", "id": "camera_control@v0.1", "version": "0.1"},
+          })
+          continue
         self.assertEqual(port["data_class"], "command")
         self.assertEqual(port["contract"],
                          {"owner": "isos", "id": port["data_type"], "version": "1.0"})
