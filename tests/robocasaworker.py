@@ -28,6 +28,22 @@ class ResetSeedTests(unittest.TestCase):
 
 
 class CameraControlTests(unittest.TestCase):
+    def test_unselected_and_faulted_cameras_do_not_reach_hardware(self):
+        class CameraHardware:
+            def camera_control(self, request):
+                raise AssertionError("unavailable camera reached hardware")
+        for sizes, faulted in (({}, False), ({"robocasa/camera/free": (64, 64)}, True)):
+            service = Service(CameraHardware(), sizes)
+            service.faulted = faulted
+            camera = {"op": "camera_control", "node": "robocasa/camera/free",
+                      "session_id": "test", "sequence": 0, "operation": "acquire",
+                      "generation_id": service.generation_id}
+            with self.assertRaises(ValueError):
+                service.dispatch(camera)
+            health = service.dispatch({"op": "health", "node": camera["node"]})
+            if not sizes:
+                self.assertNotIn("virtual-camera-control-v1", health["features"])
+
     def test_camera_control_identity_generation_and_stop(self):
         class CameraHardware:
             def camera_control(self, request):

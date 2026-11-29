@@ -317,6 +317,8 @@ class BodyHardware:
     self._ready()
     if request.get("node") != "robocasa/camera/free" or request["node"] not in self._parts:
       raise HardwareError("camera is not controllable")
+    if request.get("operation") not in ("acquire", "pose", "release"):
+      raise HardwareError("invalid camera control operation")
     if request.get("operation") == "pose":
       supplied = request.get("position")
       if (not isinstance(supplied, (list, tuple)) or len(supplied) != 3
@@ -333,10 +335,16 @@ class BodyHardware:
           or type(pitch) not in (int, float) or not math.isfinite(yaw)
           or not math.isfinite(pitch) or abs(yaw) > 360000 or abs(pitch) > 89):
         raise HardwareError("camera pose exceeds bounds")
+      previous_pose = self._camera_pose
       self._camera_pose = {"position": position.tolist(), "yaw_deg": yaw, "pitch_deg": pitch}
       width, height = self._camera_sizes[request["node"]]
       # Match _filter's top-down RGB contract: MuJoCo reads bottom-up pixels.
-      self._observation[f"{request['node']}:free"] = self._render_spectator(width, height)[::-1].copy()
+      try:
+        image = self._render_spectator(width, height)[::-1].copy()
+      except Exception:
+        self._camera_pose = previous_pose
+        raise
+      self._observation[f"{request['node']}:free"] = image
     if self._camera_pose is None:
       import mujoco
       camera = mujoco.MjvCamera()

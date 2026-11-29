@@ -136,6 +136,7 @@ class Service:
                 return {"version": "2.0.0", "accepted": not self.stopped and not self.faulted,
                         "features": ["strict-socket-v1", "strict-stop-v1"] + (["virtual-camera-control-v1"]
                                      if request.get("node") == "robocasa/camera/free"
+                                     and (self.camera_sizes is None or request["node"] in self.camera_sizes)
                                      and hasattr(self.hardware, "camera_control") else []),
                         "timestamp_ns": time.monotonic_ns(),
                         "generation_id": self.generation_id, "sequence": self.sequence,
@@ -143,6 +144,9 @@ class Service:
             if op == "camera_control":
                 if self.stopped or self.faulted or request.get("generation_id", "") != self.generation_id:
                     raise ValueError("service is not ready or generation is stale")
+                if (request.get("node") != "robocasa/camera/free"
+                        or (self.camera_sizes is not None and request["node"] not in self.camera_sizes)):
+                    raise ValueError("camera is not selected or controllable")
                 session, sequence = request.get("session_id"), request.get("sequence")
                 if (not isinstance(session, str) or not 1 <= len(session.encode()) <= 128
                         or type(sequence) not in (int, float) or not 0 <= sequence <= 9007199254740991
