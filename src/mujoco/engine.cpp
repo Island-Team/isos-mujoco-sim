@@ -513,6 +513,16 @@ Score SimEngine::GetScore() const {
 CommandResult SimEngine::Execute(const Command& c,
                                  std::optional<std::uint64_t> expected_stop_epoch) {
   std::unique_lock lock(mutex_);
+  auto result = ExecuteLocked(c, expected_stop_epoch, lock);
+  if (data_) {
+    result.timestamp_ns = data_->time * 1e9;
+    result.sequence = sequence_;
+  }
+  return result;
+}
+CommandResult SimEngine::ExecuteLocked(const Command& c,
+                                      std::optional<std::uint64_t> expected_stop_epoch,
+                                      std::unique_lock<std::mutex>& lock) {
   if (!model_) return {false, "unavailable"};
   if (expected_stop_epoch && *expected_stop_epoch != stop_epoch_.load())
     return {false, "command_interrupted"};

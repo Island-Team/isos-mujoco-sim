@@ -11,6 +11,10 @@
 
 原生开发启动器与 IsOS 软件包都运行 `eos-mujoco-sim`。其直接模式套接字和受管理严格套接字共享一个来自 `src/mujoco/engine.h` 的 `SimEngine` 实例；独立的 `mujoco-core` 开发可执行文件也链接同一个 `mujoco_core` 库。套接字准入和生命周期不同，但场景加载、复位、步进、命令、状态快照、相机渲染和私有评分均由该核心负责。RoboCasa 在隔离的 Python 服务中使用上游 Gym 和 `robocasa_core.Hardware`，不调用原生 C++ `SimEngine` API。
 
+`SimEngine::Execute` 向开发模式和软件包调用方返回同一个 `CommandResult`：`accepted`、`error_code`、`timestamp_ns`（仿真纳秒）及 `sequence`（物理步计数）。核心在执行锁内于结果产生时采集时间与序号，拒绝和中断也包含这些信息；未加载的引擎返回零元数据。后续物理推进不会改变已返回的结果。严格服务直接转发该元数据，并为相同命令重试保留原值，不再附加执行前的快照。底盘驱动接受表示已提交带租约的目标；机械臂和相对导航成功仍遵循原有的有界运动检查。该结果不增加完成或停止保证。Node SDK 适配器只转换并转发服务回复。
+
+2026-11-29 执行 `cmake --build build --target engine-test eos-mujoco-sim mujoco-core -j 4` 和 `ctest --test-dir build -R '^(engine-test|core-launch|smoke-rpc|smoke-rpc-navigation|strict-socket|strict-socket-navigation|strict-gripper|strict-stop-lane|strict-stop-lane-navigation|eos-node-plugin-v2)$' --output-on-failure` 均通过（10/10 项测试）。核心回归检查覆盖结果的最终状态元数据、与后续步进的独立性、拒绝和中断；直接 RPC、严格套接字、重试保留、Node SDK 回调和停止检查均通过。完整输出保存在忽略目录 `data/test/20261129-core-command-result/`。
+
 2026-11-16 执行 `ctest --test-dir build -R '^(core-launch|launcher-lifecycle|strict-socket|strict-socket-navigation)$' --output-on-failure`，4/4 项通过，覆盖直接核心可执行文件、开发启动器和两个受管理原生场景。完整输出保存在忽略目录 `data/test/20261116-core-api-parity/ctest.log`。
 
 <a id="历史模拟器-rpc"></a>

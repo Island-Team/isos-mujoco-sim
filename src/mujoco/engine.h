@@ -34,6 +34,9 @@ struct Command {
 struct CommandResult {
   bool accepted = false;
   std::string error_code;
+  // Simulation state at the outcome, captured before releasing the execution lock.
+  double timestamp_ns = 0;
+  std::uint64_t sequence = 0;
 };
 struct Snapshot {
   std::array<double, 6> joint_positions_rad{}, joint_velocities_rad_s{};
@@ -97,6 +100,9 @@ class SimEngine {
   bool JointTargetsInRange(const std::array<double, 6>& targets) const;
 
  private:
+  CommandResult ExecuteLocked(const Command& command,
+                              std::optional<std::uint64_t> expected_stop_epoch,
+                              std::unique_lock<std::mutex>& lock);
   enum class BenchmarkProfile { PickPlace, Navigation, CarNavigation };
   void StepLocked(int steps);
   Snapshot SnapshotLocked() const;

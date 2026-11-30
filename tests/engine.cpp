@@ -42,6 +42,13 @@ int main(int argc, char** argv) {
   const auto base_before_arm = engine.GetSnapshot().base_pose;
   auto result = engine.Execute(joint);
   if (!result.accepted) return Fail("joint motion failed");
+  const auto arm_outcome = engine.GetSnapshot();
+  if (result.timestamp_ns != arm_outcome.simulation_time_s * 1e9 ||
+      result.sequence != arm_outcome.sequence || result.sequence == 0)
+    return Fail("core command result did not capture the final execution state");
+  engine.Step(1);
+  if (result.sequence == engine.GetSnapshot().sequence)
+    return Fail("core command result changed with later physics steps");
   const auto base_after_arm = engine.GetSnapshot().base_pose;
   for (int i = 0; i < 3; ++i)
     if (std::abs(base_before_arm[i] - base_after_arm[i]) > 0.025)
@@ -59,6 +66,10 @@ int main(int argc, char** argv) {
   result = engine.Execute(impossible);
   if (result.accepted || result.error_code != "workspace")
     return Fail("out of workspace target accepted");
+  const auto rejected_state = engine.GetSnapshot();
+  if (result.timestamp_ns != rejected_state.simulation_time_s * 1e9 ||
+      result.sequence != rejected_state.sequence)
+    return Fail("rejected command result did not capture its execution state");
   auto frame1 = engine.RenderCamera(), frame2 = engine.RenderCamera();
   if (frame1.width != 1280 || frame1.height != 720 || frame2.width != 1280 ||
       frame2.height != 720)
@@ -77,6 +88,9 @@ int main(int argc, char** argv) {
   const auto delayed = engine.Execute(managed_drive, 0);
   if (delayed.accepted || delayed.error_code != "command_interrupted")
     return Fail("delayed old movement crossed the engine stop fence");
+  if (delayed.timestamp_ns != after_stop.simulation_time_s * 1e9 ||
+      delayed.sequence != after_stop.sequence)
+    return Fail("interrupted command result did not capture its execution state");
   engine.Step(10);
   const auto after_step = engine.GetSnapshot();
   if (std::abs(after_step.base_pose[0] - after_stop.base_pose[0]) > 0.02)

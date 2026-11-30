@@ -662,6 +662,8 @@ void V2Server::HandleStrict(int fd, bool stop_lane,
     } else {
       const auto outcome = engine_.Execute(command, requested_epoch);
       accepted = outcome.accepted;
+      result_timestamp = outcome.timestamp_ns;
+      result_sequence = outcome.sequence;
       error_code =
           (outcome.error_code == "command_interrupted" || outcome.error_code == "interrupted")
               ? "command_interrupted"
