@@ -169,9 +169,16 @@ def full_hardware_contributions(version: str) -> dict:
                          "id": data_type,
                          "version": "1.0" if standard_hardware(version) and data_class == "command" else ("0.1" if data_type == "joint_channels@v0.1" else "0.2")}}
 
+  camera_control = {
+    "name": "control", "data_type": "camera_control@v0.1", "required": False,
+    "description": "Admitted spectator pose updates handled by the EOS camera service owner",
+    "transport": "in_process", "delivery_mode": "event", "data_class": "event",
+    "contract": {"owner": "isos", "id": "camera_control@v0.1", "version": "0.1"},
+  }
   observation = "observation" if standard_hardware(version) else "state"
   hardware_types = (
-    (CAMERA, "camera", "camera", ["jpeg", "rgb8"], None, [],
+    (CAMERA, "camera", "camera", ["jpeg", "rgb8"], None,
+     [camera_control] if standard_hardware(version) else [],
      [live_port("frame", "image_frame@v0.2", "image")]),
     ("eos.hardware.base.device@v0.2", "base", "base", ["body_velocity"],
      "base_velocity", [live_port("command", "base_twist_command@v0.2", "command")],

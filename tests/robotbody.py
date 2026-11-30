@@ -62,6 +62,36 @@ class Environment:
 
 
 class BodyTests(unittest.TestCase):
+  def test_failed_camera_render_preserves_pose_pixels_and_robot_state(self):
+    env = Environment({"torso": controller(1)})
+    body = BodyHardware(env, {"robocasa/camera/free": (64, 64)})
+    image = np.zeros((64, 64, 3), dtype=np.uint8)
+    body._observation = {"robocasa/camera/free:free": image}
+    body._faulted = body._done = False
+    pose = {"position": [0, 0, 1], "yaw_deg": 0, "pitch_deg": 0}
+    body._camera_pose = pose.copy()
+    with patch.object(body, "_render_spectator", side_effect=RuntimeError("render failed")):
+      with self.assertRaisesRegex(RuntimeError, "render failed"):
+        body.camera_control({"node": "robocasa/camera/free", "operation": "pose",
+                             **pose, "yaw_deg": 30})
+    self.assertEqual(body._camera_pose, pose)
+    self.assertIs(body._observation["robocasa/camera/free:free"], image)
+    with self.assertRaisesRegex(HardwareError, "invalid camera control operation"):
+      body.camera_control({"node": "robocasa/camera/free", "operation": "move"})
+
+  def test_control_cache_uses_same_top_down_rows_as_observations(self):
+    env = Environment({"torso": controller(1)})
+    body = BodyHardware(env, {"robocasa/camera/free": (64, 64)})
+    body._observation = {}
+    body._faulted = body._done = False
+    raw = np.zeros((64, 64, 3), dtype=np.uint8)
+    raw[:32, :, 0] = 255
+    raw[32:, :, 2] = 255
+    with patch.object(body, "_render_spectator", return_value=raw):
+      body.camera_control({"node": "robocasa/camera/free", "operation": "pose",
+                           "position": [0, 0, 1], "yaw_deg": 0, "pitch_deg": 0})
+    np.testing.assert_array_equal(body.status("robocasa/camera/free")["free"], raw[::-1])
+
   def test_free_camera_restores_every_shared_camera_field_after_success_or_failure(self):
     env = Environment({"torso": controller(1)})
     class Camera(SimpleNamespace):

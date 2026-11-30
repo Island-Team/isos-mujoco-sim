@@ -27,6 +27,48 @@ class ResetSeedTests(unittest.TestCase):
                 reset_seed(value)
 
 
+class CameraControlTests(unittest.TestCase):
+    def test_unselected_and_faulted_cameras_do_not_reach_hardware(self):
+        class CameraHardware:
+            def camera_control(self, request):
+                raise AssertionError("unavailable camera reached hardware")
+        for sizes, faulted in (({}, False), ({"robocasa/camera/free": (64, 64)}, True)):
+            service = Service(CameraHardware(), sizes)
+            service.faulted = faulted
+            camera = {"op": "camera_control", "node": "robocasa/camera/free",
+                      "session_id": "test", "sequence": 0, "operation": "acquire",
+                      "generation_id": service.generation_id}
+            with self.assertRaises(ValueError):
+                service.dispatch(camera)
+            health = service.dispatch({"op": "health", "node": camera["node"]})
+            if not sizes:
+                self.assertNotIn("virtual-camera-control-v1", health["features"])
+
+    def test_camera_control_identity_generation_and_stop(self):
+        class CameraHardware:
+            def camera_control(self, request):
+                if request["node"] != "robocasa/camera/free":
+                    raise ValueError("fixed camera")
+                return {"position": [2, 3, 4], "yaw_deg": 45, "pitch_deg": -20}
+        service = Service(CameraHardware())
+        camera = {"op": "camera_control", "node": "robocasa/camera/free",
+                  "session_id": "test", "sequence": 0, "operation": "acquire",
+                  "generation_id": service.generation_id}
+        self.assertEqual(service.dispatch(camera)["position"], [2, 3, 4])
+        health = service.dispatch({"op": "health", "node": camera["node"]})
+        self.assertIn("virtual-camera-control-v1", health["features"])
+        health = service.dispatch({"op": "health", "node": "robocasa/camera/agentview-left"})
+        self.assertNotIn("virtual-camera-control-v1", health["features"])
+        for changed in ({"generation_id": "stale"}, {"session_id": ""},
+                        {"sequence": 0.1}, {"operation": "move"},
+                        {"node": "robocasa/camera/agentview-left"}):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                service.dispatch({**camera, **changed})
+        service.stopped = True
+        with self.assertRaises(ValueError):
+            service.dispatch(camera)
+
+
 class FakeHardware:
     command_step_ms = 50.0
 

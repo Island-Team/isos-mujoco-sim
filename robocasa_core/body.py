@@ -44,6 +44,7 @@ class BodyHardware:
     self._pending: dict[str, np.ndarray] = {}
     self._latched: dict[str, np.ndarray] = {}
     self._observation: dict[str, Any] | None = None
+    self._camera_pose: dict[str, Any] | None = None
     self._closed = False
     self._faulted = False
     self._done = False
@@ -253,21 +254,7 @@ class BodyHardware:
         camera = part.metadata["frame"]
         raw = dict(raw)
         if part.metadata.get("view_role") == "spectator":
-          import mujoco
-          context = self._env.sim._render_context_offscreen
-          saved = mujoco.MjvCamera()
-          fields = ("type", "fixedcamid", "trackbodyid", "orthographic",
-                    "distance", "azimuth", "elevation")
-          for field in fields:
-            setattr(saved, field, getattr(context.cam, field))
-          saved.lookat[:] = context.cam.lookat
-          try:
-            mujoco.mjv_defaultFreeCamera(self._env.sim.model._model, context.cam)
-            raw[f"{camera}_image"] = self._env.sim.render(width=width, height=height, camera_name=None)
-          finally:
-            for field in fields:
-              setattr(context.cam, field, getattr(saved, field))
-            context.cam.lookat[:] = saved.lookat
+          raw[f"{camera}_image"] = self._render_spectator(width, height)
         else:
           raw[f"{camera}_image"] = self._env.sim.render(width=width, height=height, camera_name=camera)
       for field, key in tuple(part.keys.items()):
@@ -300,6 +287,73 @@ class BodyHardware:
           raise HardwareError("invalid proprioception")
         result[f"{part.node.id}:{field}"] = value.copy()
     return result
+
+  def _render_spectator(self, width: int, height: int):
+    import mujoco
+    context = self._env.sim._render_context_offscreen
+    saved = mujoco.MjvCamera()
+    fields = ("type", "fixedcamid", "trackbodyid", "orthographic",
+              "distance", "azimuth", "elevation")
+    for field in fields:
+      setattr(saved, field, getattr(context.cam, field))
+    saved.lookat[:] = context.cam.lookat
+    try:
+      mujoco.mjv_defaultFreeCamera(self._env.sim.model._model, context.cam)
+      if self._camera_pose is not None:
+        pose = self._camera_pose
+        yaw, pitch = np.radians([pose["yaw_deg"], pose["pitch_deg"]])
+        context.cam.azimuth = pose["yaw_deg"]
+        context.cam.elevation = pose["pitch_deg"]
+        context.cam.distance = 1
+        context.cam.lookat[:] = np.asarray(pose["position"]) + [
+          math.cos(pitch) * math.cos(yaw), math.cos(pitch) * math.sin(yaw), math.sin(pitch)]
+      return self._env.sim.render(width=width, height=height, camera_name=None)
+    finally:
+      for field in fields:
+        setattr(context.cam, field, getattr(saved, field))
+      context.cam.lookat[:] = saved.lookat
+
+  def camera_control(self, request: Mapping[str, Any]) -> dict[str, Any]:
+    self._ready()
+    if request.get("node") != "robocasa/camera/free" or request["node"] not in self._parts:
+      raise HardwareError("camera is not controllable")
+    if request.get("operation") not in ("acquire", "pose", "release"):
+      raise HardwareError("invalid camera control operation")
+    if request.get("operation") == "pose":
+      supplied = request.get("position")
+      if (not isinstance(supplied, (list, tuple)) or len(supplied) != 3
+          or any(type(value) not in (int, float) for value in supplied)):
+        raise HardwareError("invalid camera position")
+      try:
+        position = np.asarray(supplied, dtype=float)
+      except (TypeError, ValueError) as error:
+        raise HardwareError("invalid camera position") from error
+      if position.shape != (3,) or not np.isfinite(position).all():
+        raise HardwareError("invalid camera position")
+      yaw, pitch = request.get("yaw_deg"), request.get("pitch_deg")
+      if (np.any(np.abs(position) > 1000) or type(yaw) not in (int, float)
+          or type(pitch) not in (int, float) or not math.isfinite(yaw)
+          or not math.isfinite(pitch) or abs(yaw) > 360000 or abs(pitch) > 89):
+        raise HardwareError("camera pose exceeds bounds")
+      previous_pose = self._camera_pose
+      self._camera_pose = {"position": position.tolist(), "yaw_deg": yaw, "pitch_deg": pitch}
+      width, height = self._camera_sizes[request["node"]]
+      # Match _filter's top-down RGB contract: MuJoCo reads bottom-up pixels.
+      try:
+        image = self._render_spectator(width, height)[::-1].copy()
+      except Exception:
+        self._camera_pose = previous_pose
+        raise
+      self._observation[f"{request['node']}:free"] = image
+    if self._camera_pose is None:
+      import mujoco
+      camera = mujoco.MjvCamera()
+      mujoco.mjv_defaultFreeCamera(self._env.sim.model._model, camera)
+      yaw, pitch = np.radians([camera.azimuth, camera.elevation])
+      position = np.asarray(camera.lookat) - camera.distance * np.asarray([
+        math.cos(pitch) * math.cos(yaw), math.cos(pitch) * math.sin(yaw), math.sin(pitch)])
+      return {"position": position.tolist(), "yaw_deg": camera.azimuth, "pitch_deg": camera.elevation}
+    return dict(self._camera_pose)
 
   def observe(self) -> Mapping[str, Any]:
     self._ready()

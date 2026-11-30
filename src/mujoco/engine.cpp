@@ -888,6 +888,34 @@ StopProof SimEngine::ManagedStop(std::uint64_t reserved_epoch) {
   proof.snapshot = SnapshotLocked();
   return proof;
 }
+CameraPose SimEngine::GetCameraPose() const {
+  std::lock_guard lock(mutex_);
+  if (camera_pose_) return *camera_pose_;
+  mjvCamera camera;
+  mjv_defaultCamera(&camera);
+  mjv_defaultFreeCamera(model_, &camera);
+  const double yaw = camera.azimuth * mjPI / 180.;
+  const double pitch = camera.elevation * mjPI / 180.;
+  CameraPose pose;
+  pose.yaw_deg = camera.azimuth;
+  pose.pitch_deg = camera.elevation;
+  pose.position = {camera.lookat[0] - camera.distance * std::cos(pitch) * std::cos(yaw),
+                   camera.lookat[1] - camera.distance * std::cos(pitch) * std::sin(yaw),
+                   camera.lookat[2] - camera.distance * std::sin(pitch)};
+  return pose;
+}
+
+bool SimEngine::SetCameraPose(const CameraPose& pose) {
+  for (double value : pose.position)
+    if (!std::isfinite(value) || std::abs(value) > 1000) return false;
+  if (!std::isfinite(pose.yaw_deg) || std::abs(pose.yaw_deg) > 360000 ||
+      !std::isfinite(pose.pitch_deg) || std::abs(pose.pitch_deg) > 89)
+    return false;
+  std::lock_guard lock(mutex_);
+  camera_pose_ = pose;
+  return true;
+}
+
 CameraFrame SimEngine::RenderCamera(std::optional<std::uint64_t> expected_stop_epoch) {
   std::lock_guard render_lock(render_mutex_);
   CameraFrame frame;
@@ -987,6 +1015,20 @@ CameraFrame SimEngine::RenderCamera(std::optional<std::uint64_t> expected_stop_e
   mjvCamera camera;
   mjv_defaultCamera(&camera);
   mjv_defaultFreeCamera(model_, &camera);
+  {
+    std::lock_guard lock(mutex_);
+    if (camera_pose_) {
+      const auto& pose = *camera_pose_;
+      const double yaw = pose.yaw_deg * mjPI / 180.;
+      const double pitch = pose.pitch_deg * mjPI / 180.;
+      camera.azimuth = pose.yaw_deg;
+      camera.elevation = pose.pitch_deg;
+      camera.distance = 1;
+      camera.lookat[0] = pose.position[0] + std::cos(pitch) * std::cos(yaw);
+      camera.lookat[1] = pose.position[1] + std::cos(pitch) * std::sin(yaw);
+      camera.lookat[2] = pose.position[2] + std::sin(pitch);
+    }
+  }
   mjvOption options;
   mjv_defaultOption(&options);
   mjvPerturb perturb;

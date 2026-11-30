@@ -25,6 +25,22 @@ try:
                            "shape": list(image.shape)})
     assert len(report) == 4
     assert sum(item["view_role"] == "spectator" for item in report) == 1
+    before = hardware.status("robocasa/camera/free")["free"].copy()
+    agent = hardware.status("robocasa/camera/agentview-left")["agentview-left"].copy()
+    pose = hardware.camera_control({"node": "robocasa/camera/free", "operation": "acquire"})
+    hardware.camera_control({"node": "robocasa/camera/free", "operation": "pose", **pose})
+    same_pose = hardware.status("robocasa/camera/free")["free"]
+    assert abs(same_pose.astype(float) - before.astype(float)).mean() < 1, "control changed RGB row origin"
+    hardware.camera_control({"node": "robocasa/camera/free", "operation": "pose",
+                             **pose, "yaw_deg": pose["yaw_deg"] + 35})
+    assert (hardware.status("robocasa/camera/free")["free"] != before).any()
+    rotated = hardware.status("robocasa/camera/free")["free"].copy()
+    translated = [pose["position"][0] + .25, *pose["position"][1:]]
+    moved = hardware.camera_control({"node": "robocasa/camera/free", "operation": "pose",
+                                    **pose, "position": translated})
+    assert moved["position"] == translated
+    assert (hardware.status("robocasa/camera/free")["free"] != rotated).any()
+    assert (hardware.status("robocasa/camera/agentview-left")["agentview-left"] == agent).all()
     print(json.dumps(report, indent=2))
 finally:
     hardware.close()

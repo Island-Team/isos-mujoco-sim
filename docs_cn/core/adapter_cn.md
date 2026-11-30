@@ -238,3 +238,10 @@ RoboCasa 预设选择三路 agent 相机、独立自由旁观相机、移动底�
 私有只读 `manifest` 返回真实机器人/控制器/部件元数据、缩放、关节轴/类型、完整观测可用性与有界忽略警告。`health.manifest_digest` 为规范 JSON（键排序、紧凑分隔）SHA-256；生成适配器通过 `robot_manifest_digest` 固定，readiness 拒绝不同元数据。选定相机集合参与摘要，改变后须重新生成。OSC 的 `droll/dpitch/dyaw` 是缩放后的轴角向量分量，不是绝对欧拉角目标；manifest 和生成控制说明明确物理输出米/弧度。每个 worker 代际至多保留 4096 个唯一动作身份；容量满后在动作前拒绝新身份，已有相同重试保持幂等。
 
 对于归一化 RoboCasa 运动，`0.2.8` 插件将 `lease_ms` 作为可选私有命令字段转发。存在时，该字段须为非布尔的 1–1000 ms 整数，且覆盖所选环境以仿真时间计的一个实际 Gym 控制步长。租期过短或无法取得步长时，在排队控制或推进物理之前拒绝。租期纳入去重指纹，因此在同一命令 ID 下改变租期会冲突。一条获准命令恰好推进一个步长，位于该仿真时间租期内；不承诺墙钟看门狗。缺少此字段的旧请求保留原有行为。
+
+<a id="virtual-camera-control"></a>
+## 虚拟相机控制
+
+未发布的 0.2.8 候选仅在原生 `cam-0` 和 RoboCasa `robocasa/camera/free` 的设备级 `health` 中声明 `virtual-camera-control-v1`。图显式将 IsOS 相机控制节点经 EOS 相机控制 ingress 连接到软件包相机的 `control` 输入。EOS 根据已应用图解析准确的相机服务端点，负责浏览器会话准入、独占控制、序号隔离和释放。专用相机服务 owner 处理声明的事件输入，不交给执行器 Dispatcher 或通用 native-plugin 回调。私有路由只改变旁观渲染，不准入机器人命令或推进物理。Agent 相机不声明此特性。
+
+请求沿用已有帧协议，携带 `version:"2.0.0"`、`id`、`node`、`op:"camera_control"`、当前 `generation_id`、`session_id`（1–128 UTF-8 字节）、非负安全整数 `sequence` 和 `operation:"acquire"|"pose"|"release"`。`pose` 另需世界米制 `position:[x,y,z]`（各分量有限且在 ±1000 内）、`yaw_deg`（有限，±360000）及 `pitch_deg`（有限，±89）。Yaw 为零朝向 +X，正值转向 +Y，正 pitch 朝上，不施加 roll。成功响应均包含 `accepted:true`、当前 generation、`position`、`yaw_deg` 和 `pitch_deg`。Acquire 返回已有位姿以避免跳变；release 保留最后位姿。Stop/运行拆除隔离 EOS 控制会话。过期 generation、错误设备、无效操作和超限位姿被拒绝。RoboCasa 仅为选中的自由相机声明控制能力，立即更新缓存的旁观帧，并在每次渲染（包括失败）后恢复共享渲染相机。位姿渲染失败时保留此前已确认的位姿和缓存帧。
