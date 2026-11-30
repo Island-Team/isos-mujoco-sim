@@ -92,3 +92,33 @@ RoboCasa 启动器通过 `ISOS_PACKAGE_PYTHON` 接收 `host.python_interpreter`�
 ## 相机候选验证，2026-11-23
 
 源码 `258b4163046c65d78f692bf654b2a34b69bf4f66` 通过当前 IsOS 隔离 `pkg check`，覆盖完整原生与四相机 RoboCasa 图。静态验证、原生 ABI、owner 准入、托管观测/命令/拒绝、服务故障、关联日志与确认 Stop 均通过。归档 SHA-256 为 `b0a8a4ef8ef984dd6257eae79b8ea2dafcc9196706488680bc98a2663b55057e`；验证 SHA-256 为 `5e89da04c4bb8edd3cf1364c83f2583e3f5af3abdc7d093f99e28ed35706b615`。`tests/package_logs.py` 对两套图均通过。完整证据保存在忽略目录 `data/test/20261123-camera-node/qualification/`。这是本地 0.2.8 候选验证，不代表发布或模型完成任务。
+
+## 从封装层使用五部分 SDK
+
+[IsOS SDK](https://github.com/Island-Team/isos-p/blob/master/docs/api/sdk.md)分为 Node、IsOS foundation、IsOS、EOS 和 EI 五部分。本包在封装边界使用这些接口：`tools/nodes.py` 声明 Node 契约；IsOS 验证并监督两个包服务；EOS 托管原生硬件适配器并拥有 Dispatcher 与池准入；EI 消费已准入观测，并通过 EOS 提交动作。Foundation 机制保留在所属 SDK/传输接口后。本封装保留源时钟域，不增加独立时钟实现或直接 EI 依赖。物理、渲染、基准评分及 `robocasa_core` 独立于这些集成。
+
+硬件适配器使用 `isos_node_v2`，而非通用软件节点宿主。部署前针对所选公开头文件构建，并验证贡献类型和载荷描述符。在本包检出目录中显式选择实际 IsOS 源码目录：
+
+```sh
+ISOS_SDK=/absolute/path/to/isos-p
+"$ISOS_SDK/ei/.venv/bin/python" tools/check_sdk.py \
+  --isos-root "$ISOS_SDK" \
+  --eos-profile "$ISOS_SDK/target/debug/aether-profile" \
+  --plugin build/libmujoco-eos-node.so \
+  --output data/test/five-part-sdk/compatibility
+```
+
+检查前从所选源码构建核心二进制。工具根据公开模式验证七个节点声明、拒绝本地硬件 ABI 头文件变化、执行 EOS 目录/准入检查，并通过公开 EI 数据类型注册器组合所用十二个载荷描述符。摘要与核心日志保存在指定输出目录。这是本地兼容性证据；EOS 准入夹具使用核心投影，不证明管理器 Apply、EI 路由可用性、完整 RoboCasa 运行行为或发行资格。上述边界仍需遵循前文资格验证流程。
+
+身体准备工具也可输出完整保存图，而非发现片段。发现前提见 [RoboCasa 准备](core/robocasa_cn.md)。显式填写受支持的 IsOS 版本范围：
+
+```sh
+.local/robocasa-venv/bin/python tools/robot_graph.py \
+  --assets /absolute/path/to/robocasa-assets \
+  --robot PandaOmron --task CloseFridge --seed 42 \
+  --instance primary --robot-id robot --saved-graph \
+  --isos-min 0.2.3 --isos-max 0.2.4 \
+  --output /absolute/path/to/robot.nodes.json
+```
+
+该操作创建并关闭私有发现回合。保存图包含机器人/实例映射、精确包依赖及发现的硬件/Dispatcher 节点，不包含仅用于发现的模型控制与清单元数据；省略 `--saved-graph` 可保留供模型配置使用的片段。审查图、安装固定版本包并配置服务后，通过 IsOS 验证、Apply、Run 并确认 Stop。生成图不会安装包或准入运动。

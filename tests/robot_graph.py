@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Saved graph preparation checks; no simulator assets or owner launch required."""
+
+import argparse
+from copy import deepcopy
+import json
+from pathlib import Path
+import subprocess
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from tools.robot_graph import build_graph, build_saved_graph
+
+
+class SavedGraphTests(unittest.TestCase):
+    contract_root = None
+
+    def fragment(self):
+        return build_graph({"robot": "TestRobot", "parts": [
+            {"id": "robocasa/camera/free", "role": "camera", "frame": "camera_optical",
+             "can_observe": True, "can_control": False},
+            {"id": "robocasa/gripper/hand", "role": "gripper", "frame": "joint_local",
+             "can_observe": True, "can_control": True, "command_schema": {},
+             "semantics": "Open or close", "unit": "binary", "positive_directions": {}},
+        ]}, instance="secondary")
+
+    def saved(self, fragment=None, **overrides):
+        options = dict(robot_id="test-robot", instance="secondary",
+                       isos_min_inclusive="0.2.3", isos_max_exclusive="0.2.4")
+        options.update(overrides)
+        return build_saved_graph(fragment or self.fragment(), **options)
+
+    def test_saved_graph_retains_pins_and_dispatcher_without_discovery_metadata(self):
+        fragment = self.fragment()
+        before = deepcopy(fragment)
+        graph = self.saved(fragment)
+        self.assertEqual(fragment, before)
+        self.assertEqual(set(graph), {"version", "robots", "eos_instances", "requirements", "nodes"})
+        self.assertEqual(graph["eos_instances"], {"secondary": {"robot_id": "test-robot"}})
+        self.assertEqual(graph["requirements"]["packages"],
+                         {fragment["package"]["id"]: fragment["package"]["version"]})
+        for path, node in graph["nodes"].items():
+            self.assertTrue(path.startswith("eos/secondary/"))
+            self.assertNotIn("id", node)
+            if "adapter" in node:
+                self.assertEqual(node["package"], fragment["package"])
+                self.assertEqual(node["adapter"]["package"], fragment["package"])
+        dispatcher = graph["nodes"]["eos/secondary/dispatcher/parts/control"]
+        self.assertEqual(dispatcher["settings"]["parts"][0]["hardware_node"],
+                         "eos/secondary/hardware/gripper/hand")
+        graph["nodes"].clear()
+        self.assertEqual(fragment, before)
+
+    def test_rejects_bad_identity_version_range_and_instance_mismatch(self):
+        for overrides in ({"robot_id": "bad/id"}, {"instance": ""}, {"instance": "primary"},
+                          {"isos_min_inclusive": "0.2"}, {"isos_max_exclusive": "0.2.3"},
+                          {"isos_max_exclusive": "0.1.9"}, {"isos_min_inclusive": "00.2.3"}):
+            with self.subTest(overrides=overrides), self.assertRaises(ValueError):
+                self.saved(**overrides)
+
+    def test_cli_requires_explicit_bounds_before_opening_hardware(self):
+        command = [sys.executable, str(ROOT / "tools/robot_graph.py"), "--saved-graph",
+                   "--assets", "/does-not-exist", "--output", "/does-not-exist/output.json"]
+        result = subprocess.run(command, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("requires --isos-min and --isos-max", result.stderr)
+
+    def test_nodes_validate_against_selected_canonical_contract(self):
+        if self.contract_root is None:
+            self.skipTest("supply --isos-root to check canonical node schema")
+        import jsonschema
+        schema = json.loads((self.contract_root / "contract/node/saved-node-instance.schema.json").read_text())
+        for node in self.saved()["nodes"].values():
+            jsonschema.Draft202012Validator(schema).validate(node)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--isos-root", type=Path)
+    args, remaining = parser.parse_known_args()
+    SavedGraphTests.contract_root = args.isos_root
+    unittest.main(argv=[sys.argv[0], *remaining])

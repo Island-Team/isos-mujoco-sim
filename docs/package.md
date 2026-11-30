@@ -90,3 +90,33 @@ Current 0.2.8 camera nodes declare 1280 × 720 defaults, adjustable JPEG quality
 ## Camera candidate qualification, 23 November 2026
 
 Source `258b4163046c65d78f692bf654b2a34b69bf4f66` passed isolated current IsOS `pkg check` for complete native and four-camera RoboCasa graphs. Static verification, native ABI, owner admission, managed observations/commands/rejections, service failure, correlated logs and confirmed Stop passed. Archive SHA-256 is `b0a8a4ef8ef984dd6257eae79b8ea2dafcc9196706488680bc98a2663b55057e`; qualification SHA-256 is `5e89da04c4bb8edd3cf1364c83f2583e3f5af3abdc7d093f99e28ed35706b615`. `tests/package_logs.py` passed both service graphs. Complete evidence is retained under ignored `data/test/20261123-camera-node/qualification/`. This qualifies a local 0.2.8 candidate and does not publish a release or prove model task completion.
+
+## Use the five SDK parts from the wrapper
+
+The [IsOS SDK](https://github.com/Island-Team/isos-p/blob/master/docs/api/sdk.md) separates Node, IsOS foundation, IsOS, EOS and EI interfaces. This package consumes them at its wrapper boundary: `tools/nodes.py` declares Node contracts; IsOS verifies and supervises the two package services; EOS hosts the native hardware adapter and owns Dispatcher and pool admission; EI consumes admitted observations and submits actions through EOS. Foundation mechanisms remain behind the owning SDK/transport interfaces. The wrapper preserves source clock domains and does not add a separate clock implementation or direct EI dependency. Physics, rendering, benchmark scoring and `robocasa_core` remain independent of this integration.
+
+The hardware adapter uses `isos_node_v2`, not the generic software-node host. Build against the selected public header and validate the contributed types and payload descriptors before deploying. From this package checkout, select the actual IsOS checkout explicitly:
+
+```sh
+ISOS_SDK=/absolute/path/to/isos-p
+"$ISOS_SDK/ei/.venv/bin/python" tools/check_sdk.py \
+  --isos-root "$ISOS_SDK" \
+  --eos-profile "$ISOS_SDK/target/debug/aether-profile" \
+  --plugin build/libmujoco-eos-node.so \
+  --output data/test/five-part-sdk/compatibility
+```
+
+Build the owner binary from that selected checkout before checking. The tool validates all seven node declarations against the public schema, rejects a changed vendored hardware ABI, exercises EOS catalog/admission checks, and composes its twelve used payload descriptors through the public EI datatype registry. Its summary and owner logs stay in the selected output directory. This is local compatibility evidence; the EOS admission fixture uses an owner projection, and it does not prove manager Apply, EI route availability, full RoboCasa runtime behavior or release qualification. Follow the qualification workflow above for those boundaries.
+
+The body preparation tool can emit a complete saved graph instead of a discovery fragment. See [RoboCasa preparation](core/robocasa.md) for discovery prerequisites. Use explicit supported IsOS bounds:
+
+```sh
+.local/robocasa-venv/bin/python tools/robot_graph.py \
+  --assets /absolute/path/to/robocasa-assets \
+  --robot PandaOmron --task CloseFridge --seed 42 \
+  --instance primary --robot-id robot --saved-graph \
+  --isos-min 0.2.3 --isos-max 0.2.4 \
+  --output /absolute/path/to/robot.nodes.json
+```
+
+This opens and closes a private discovery episode. The saved graph contains robot/instance maps, exact package requirements and the discovered hardware/Dispatcher nodes. It omits discovery-only model controls and manifest metadata; omit `--saved-graph` to retain that fragment for model configuration. Review the graph, install its pinned package with configured services, then validate, Apply, Run and confirm Stop through IsOS. Generating a graph does not install a package or admit motion.
