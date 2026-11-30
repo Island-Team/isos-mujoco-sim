@@ -95,3 +95,19 @@ python3 tests/package_logs.py <check-output-directory>
 旁观相机行原点回归，2026 年 11 月 24 日：`PYTHONPATH=. .local/robocasa-venv/bin/python tests/robotbody.py` 通过 11 项测试，含非对称缓存 RGB 行；`python3 tests/robocasaworker.py` 通过 15 项测试。`.local/robocasa-venv/bin/python tests/camera_orientation.py` 渲染真实 MuJoCo 红蓝标记：高处红标在低处蓝标上方，+10° pitch 使红标屏幕 Y 从 59.77 移至 112.29 px（向下），证明视线向上。`.local/robocasa-venv/bin/python tests/camera_views.py --assets "$PWD/.local/robocasa/robocasa/models/assets"` 通过真实 PandaOmron acquire 后同位姿连续性及 agent 相机不变验证。证据：`data/test/20261123-monitor-camera/{orientation.txt,robocasa-render-orientation.txt,body-orientation.txt,worker-orientation.txt}`。修复仅针对直接控制缓存误用自下而上原始行，不改变相机坐标或 UI 符号。
 
 自由相机恢复验证，2026 年 11 月 30 日：隔离候选将此前已实现的 `e0d3d3a`、`6aee92d` 和 `cd8c77f` 恢复到当前源码。`python3 tests/nodes.py`（20 项）、`python3 tests/robocasaworker.py`（16 项）、`PYTHONPATH=. <robocasa-python> tests/robotbody.py`（12 项）、`<robocasa-python> tests/camera_orientation.py`、`python3 tools/check_docs.py --all` 及 `python3 tests/eos_contracts.py --eos-profile <current-aether-profile> --plugin <build>/libmujoco-eos-node.so` 全部通过（七种类型、21 项图准入、10 个 schema）。保留本地命令结果修改的 Release 构建通过 `ctest --test-dir <build> --output-on-failure -R 'native-camera-size|engine-test|robocasa-worker-contract|strict-socket$|strict-stop-lane$'`（五项）。覆盖相机选择拒绝、过期 generation、畸形请求、Stop/故障拒绝、渲染回滚及原生命令结果。完整证据保存在忽略目录 `data/test/free-camera-control/`。这是本地候选，不是包发布或完整部署 Run。
+
+## SDK 封装验证
+
+针对所选 IsOS 源码及新构建的核心二进制运行 [SDK 兼容性检查](package_cn.md#从封装层使用五部分-sdk)。在本仓库根目录运行其他封装检查：
+
+```sh
+python3 tests/check_sdk.py --isos-root /absolute/path/to/isos-p
+python3 tests/robot_graph.py --isos-root /absolute/path/to/isos-p
+python3 tests/nodes.py
+python3 tests/robocasaworker.py
+PYTHONPATH=. .local/robocasa-venv/bin/python tests/robotbody.py
+ctest --test-dir build -R 'eos-node-plugin' --output-on-failure
+python3 tools/check_docs.py --all
+```
+
+2026 年 11 月 30 日本地验证通过：三项模式/ABI 检查（含拒绝）、四项保存图准备检查、二十项声明测试、十六项 worker 测试、十二项桩实现身体测试及四项原生适配器 CTest。兼容性工具通过七个声明、21 项 EOS 准入案例及十二个 EI 兼容载荷描述符。日志位于忽略目录 `data/test/five-part-sdk/`。这些检查不能替代完整托管 RoboCasa 包资格验证。

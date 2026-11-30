@@ -2,7 +2,7 @@
 """Generate hardware graph bindings and model controls from a live robot manifest.
 
 This is an operator preparation tool. It creates and closes a private episode;
-its output is a graph fragment to review and Apply, never actuator authority.
+its output is a discovery fragment or saved graph to review, never actuator authority.
 """
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ import argparse
 from copy import deepcopy
 import json
 import hashlib
+import re
 from pathlib import Path
 import sys
 
@@ -85,6 +86,40 @@ def build_graph(manifest: dict, instance: str = "primary", camera_size=(CAMERA_D
             "package": {"id": "island/mujoco-sim", "version": PACKAGE_VERSION}}
 
 
+def build_saved_graph(fragment: dict, *, robot_id: str, instance: str,
+                      isos_min_inclusive: str, isos_max_exclusive: str) -> dict:
+    """Wrap discovered nodes for review; validation/Apply remain owner operations.
+
+    Version bounds deliberately require explicit numeric release versions. The
+    discovery metadata stays in the default fragment, outside the saved graph.
+    """
+    for label, value in (("robot_id", robot_id), ("instance", instance)):
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", value):
+            raise ValueError(f"{label} must be a canonical 1–48 character identifier")
+    bounds = []
+    for value in (isos_min_inclusive, isos_max_exclusive):
+        if not re.fullmatch(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", value):
+            raise ValueError("IsOS bounds must be numeric major.minor.patch release versions")
+        bounds.append(tuple(map(int, value.split("."))))
+    if bounds[0] >= bounds[1]:
+        raise ValueError("IsOS minimum must be less than the exclusive maximum")
+    nodes = deepcopy(fragment["nodes"])
+    if any(not path.startswith(f"eos/{instance}/") for path in nodes):
+        raise ValueError("fragment nodes must belong to the selected EOS instance")
+    package = fragment["package"]
+    return {
+        "version": "0.2.1",
+        "robots": {robot_id: {"name": fragment["robot_manifest"]["robot"]}},
+        "eos_instances": {instance: {"robot_id": robot_id}},
+        "requirements": {
+            "isos_min_inclusive": isos_min_inclusive,
+            "isos_max_exclusive": isos_max_exclusive,
+            "packages": {package["id"]: package["version"]},
+        },
+        "nodes": nodes,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--robot", default="PandaOmron")
@@ -96,8 +131,26 @@ def main() -> None:
     parser.add_argument("--camera-size", type=int, default=None)
     parser.add_argument("--camera-width", type=int)
     parser.add_argument("--camera-height", type=int)
+    parser.add_argument("--saved-graph", action="store_true",
+                        help="emit a complete saved graph instead of discovery metadata")
+    parser.add_argument("--robot-id", default="robot", help="saved graph robot identity")
+    parser.add_argument("--isos-min", help="inclusive numeric IsOS release bound; required with --saved-graph")
+    parser.add_argument("--isos-max", help="exclusive numeric IsOS release bound; required with --saved-graph")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    if args.saved_graph and (args.isos_min is None or args.isos_max is None):
+        parser.error("--saved-graph requires --isos-min and --isos-max")
+    if not args.saved_graph and (args.isos_min is not None or args.isos_max is not None):
+        parser.error("--isos-min and --isos-max require --saved-graph")
+    if args.saved_graph:
+        # Reject invalid envelope options before opening a simulator episode.
+        try:
+            build_saved_graph({"nodes": {}, "package": {"id": "island/mujoco-sim", "version": PACKAGE_VERSION},
+                               "robot_manifest": {"robot": args.robot}},
+                              robot_id=args.robot_id, instance=args.instance,
+                              isos_min_inclusive=args.isos_min, isos_max_exclusive=args.isos_max)
+        except ValueError as error:
+            parser.error(str(error))
     width, height = args.camera_width or args.camera_size or CAMERA_DEFAULTS["camera_width"], args.camera_height or args.camera_size or CAMERA_DEFAULTS["camera_height"]
     if not 64 <= width <= 2048 or not 64 <= height <= 2048 or not 0 <= args.seed <= 4294967295:
         parser.error("camera-size must be 64–2048 and seed uint32")
@@ -106,6 +159,9 @@ def main() -> None:
                                height, robot=args.robot, camera_sizes=sizes)
     try:
         result = build_graph(hardware.manifest(), args.instance, (width, height))
+        if args.saved_graph:
+            result = build_saved_graph(result, robot_id=args.robot_id, instance=args.instance,
+                                       isos_min_inclusive=args.isos_min, isos_max_exclusive=args.isos_max)
         args.output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
     finally:
         hardware.close()

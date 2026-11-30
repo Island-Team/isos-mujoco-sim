@@ -97,3 +97,19 @@ Virtual camera control verification, 23 November 2026: `cmake --build build -j2`
 Spectator row-origin regression, 24 November 2026: `PYTHONPATH=. .local/robocasa-venv/bin/python tests/robotbody.py` passed 11 tests, including asymmetric cached RGB rows; `python3 tests/robocasaworker.py` passed 15 tests. `.local/robocasa-venv/bin/python tests/camera_orientation.py` rendered real MuJoCo red/blue landmarks: the high red landmark was above the low blue landmark, and +10° pitch moved red screen Y from 59.77 to 112.29 px (downwards), proving an upward view. `.local/robocasa-venv/bin/python tests/camera_views.py --assets "$PWD/.local/robocasa/robocasa/models/assets"` passed real PandaOmron acquire-to-same-pose continuity and unchanged agent-camera checks. Evidence: `data/test/20261123-monitor-camera/{orientation.txt,robocasa-render-orientation.txt,body-orientation.txt,worker-orientation.txt}`. This corrects bottom-up raw rows entering only the direct control cache; no camera coordinate or UI sign changes were needed.
 
 Free-camera recovery verification, 30 November 2026: the isolated candidate restores the previously implemented camera commits `e0d3d3a`, `6aee92d` and `cd8c77f` onto the current source. `python3 tests/nodes.py` (20 tests), `python3 tests/robocasaworker.py` (16 tests), `PYTHONPATH=. <robocasa-python> tests/robotbody.py` (12 tests), `<robocasa-python> tests/camera_orientation.py`, `python3 tools/check_docs.py --all`, and `python3 tests/eos_contracts.py --eos-profile <current-aether-profile> --plugin <build>/libmujoco-eos-node.so` passed (seven types, 21 graph admission cases, 10 schemas). A Release build containing the preserved local command-result changes passed `ctest --test-dir <build> --output-on-failure -R 'native-camera-size|engine-test|robocasa-worker-contract|strict-socket$|strict-stop-lane$'` (five tests). Selected-camera rejection, stale generation, malformed requests, Stop/fault rejection, render rollback and native command-result checks passed. Complete evidence is under ignored `data/test/free-camera-control/`. This is a local candidate, not a package release or a full deployment Run.
+
+## SDK wrapper verification
+
+Run the [SDK compatibility check](package.md#use-the-five-sdk-parts-from-the-wrapper) against the selected IsOS checkout and freshly built owner binaries. Additional wrapper checks from this repository root are:
+
+```sh
+python3 tests/check_sdk.py --isos-root /absolute/path/to/isos-p
+python3 tests/robot_graph.py --isos-root /absolute/path/to/isos-p
+python3 tests/nodes.py
+python3 tests/robocasaworker.py
+PYTHONPATH=. .local/robocasa-venv/bin/python tests/robotbody.py
+ctest --test-dir build -R 'eos-node-plugin' --output-on-failure
+python3 tools/check_docs.py --all
+```
+
+Local verification on 30 November 2026 passed: three schema/ABI checks (including rejection), four saved-graph preparation checks, twenty declaration tests, sixteen worker tests, twelve stubbed body tests and four native adapter CTests. The compatibility checker passed seven declarations, 21 EOS admission cases and twelve EI-compatible payload descriptors. Logs are under ignored `data/test/five-part-sdk/`. These checks do not replace complete managed RoboCasa package qualification.
