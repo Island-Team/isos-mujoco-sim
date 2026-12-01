@@ -218,7 +218,7 @@ def full_hardware_contributions(version: str) -> dict:
           for port in inputs
         ]
         outputs.append({"name": "receipt", "data_type": "command_receipt@v0.1",
-                        "required": False, "transport": "none", "delivery_mode": "declaration",
+                        "required": False, "transport": "none", "delivery_mode": "declaration", "data_class": "event",
                         "description": "Correlated EOS Dispatcher reply to the admitted command"})
     if kind == "camera":
       definition["outputs"][0]["frequency_hz"] = 30.0
