@@ -5,6 +5,8 @@
 本包贡献 EOS 硬件节点和两个由 IsOS 监督的服务。本页拥有包专属清单、资源及配置规则。[节点组](node/README_cn.md)拥有图端口；[适配器控制](core/adapter_cn.md)拥有私有套接字。通用发布清单准入仍由 IsOS 拥有。历史进程声明保留在[变更记录](changelog_cn.md)。
 
 <a id="mujoco-包描述符与节点声明"></a>
+当前候选版本将各执行器声明为服务和观测发布者。EOS Dispatcher 为通过准入的 `command` 或机械臂 `mode` 调用返回关联的 `command_receipt@v0.1`。仅用于声明的 `receipt` 端口描述回复类型，无图传输。写入成功表示控制请求得到确认；实际状态可通过观测端口测量。相机发布图像帧，并通过 EOS 相机所有者接收旁观事件。
+
 ## MuJoCo 包描述符与节点声明
 
 本页定义当前硬件包声明，历史进程节点声明见[变更记录](changelog_cn.md)。RoboCasa 和原生机器人预设的运行控制字段见[控制契约](core/adapter_cn.md)。

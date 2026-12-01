@@ -258,7 +258,19 @@ class NodeContributionTests(unittest.TestCase):
                          {"owner": "isos", "id": port["data_type"], "version": "1.0"})
       self.assertEqual([port["name"] for port in definition["outputs"]],
                        ["frame"] if definition["kind"] == "camera" else
-                       ["observation"])
+                       ["observation", "receipt"])
+      if definition["kind"] == "camera":
+        self.assertEqual(definition["interaction_roles"], ["publisher", "subscriber"])
+        self.assertNotIn("endpoints", definition)
+      else:
+        self.assertEqual(definition["interaction_roles"], ["publisher", "service"])
+        self.assertEqual(definition["endpoints"], [
+          {"name": port["name"], "role": "service", "input": port["name"], "output": "receipt"}
+          for port in definition["inputs"]
+        ])
+        receipt = definition["outputs"][-1]
+        self.assertEqual((receipt["data_type"], receipt["transport"], receipt["delivery_mode"]),
+                         ("command_receipt@v0.1", "none", "declaration"))
     for node_set in contract["node_sets"]:
       for node in node_set["nodes"]:
         profile = node["profile"]

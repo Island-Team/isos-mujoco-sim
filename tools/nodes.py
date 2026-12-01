@@ -210,6 +210,16 @@ def full_hardware_contributions(version: str) -> dict:
                   "inputs": inputs, "outputs": outputs,
                   "implementation": {"kind": "native_plugin", "abi": "isos_node_v2",
                                      "library": library}}
+    if standard_hardware(version):
+      definition["interaction_roles"] = ["publisher", "subscriber" if kind == "camera" else "service"]
+      if safety is not None:
+        definition["endpoints"] = [
+          {"name": port["name"], "role": "service", "input": port["name"], "output": "receipt"}
+          for port in inputs
+        ]
+        outputs.append({"name": "receipt", "data_type": "command_receipt@v0.1",
+                        "required": False, "transport": "none", "delivery_mode": "declaration",
+                        "description": "Correlated EOS Dispatcher reply to the admitted command"})
     if kind == "camera":
       definition["outputs"][0]["frequency_hz"] = 30.0
     if safety is not None:
