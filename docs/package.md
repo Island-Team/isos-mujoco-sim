@@ -5,6 +5,8 @@
 This package contributes EOS hardware nodes and two IsOS-supervised services. This page owns package-specific manifest, resource, and configuration rules. [Node groups](node/README.md) own graph-visible ports; [adapter control](core/adapter.md) owns the private socket. General release-manifest admission remains owned by IsOS. Historical process declarations are retained in [changelog](changelog.md).
 
 <a id="mujoco-package-descriptor-and-contributions"></a>
+The current candidate declares each actuator as a service and an observation publisher. Each admitted `command` or arm `mode` call returns a correlated `command_receipt@v0.1` through EOS Dispatcher. The `receipt` port describes the reply type and has no graph transport. A successful write acknowledges the requested control. Use the observation port to measure the resulting state. Cameras publish frames and consume spectator events through the EOS camera owner.
+
 ## MuJoCo package descriptor and contributions
 
 This page owns the current hardware package declaration. Historical process declarations are in [changelog](changelog.md). Runtime control fields for the RoboCasa and native presets are in the [control contract](core/adapter.md).

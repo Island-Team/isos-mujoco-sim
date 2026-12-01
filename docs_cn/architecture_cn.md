@@ -33,7 +33,7 @@
 <a id="模拟器交互角色映射"></a>
 ## 模拟器交互角色映射
 
-**目标设计——尚未实现。** IsOS 提议在类型化图路由的每项交互上声明调用方/响应方及发布方/订阅方角色。本文把该设计映射到当前 MuJoCo 软件包，不改变其 socket、软件包、节点 ID 或 benchmark 边界。[IsOS 交互设计](https://github.com/Island-Team/isos-p/blob/docs/interaction-node-roles/docs_cn/isos/design/interaction-nodes_cn.md)拥有图层提案；MuJoCo 仍只拥有其[私有模拟器协议](core/adapter_cn.md)。
+当前[软件包声明](package_cn.md)描述每个设备面向 EOS 的交互。所选 EOS 适配器通过[私有模拟器协议](core/adapter_cn.md)发出设备请求。
 
 <a id="当前边界"></a>
 ### 当前边界
@@ -50,7 +50,7 @@
 <a id="软件包影响"></a>
 ### 软件包影响
 
-未来的软件包贡献只有在 IsOS 和 EOS 定义并实现匹配的版本化交互声明与路由适配器之后，才能声明相机观测源或设备请求服务。软件包不得根据 `camera_capture`、`base_observe`、HTTP GET/POST 或 socket 方向推断图角色。其逻辑节点类型仍是模拟器支持的设备；一项注册交互可以面向调用方，另一项则可以面向发布方。端点地址与子进程 generation 针对选中的运行解析，不能写入图的原始内容。
+每项注册的执行器服务标明其类型化命令输入和 Dispatcher 回执。所选图为每个设备绑定一个命令输入。EOS 根据当前运行解析端点地址与子进程 generation。
 
 第一项跨仓库检查应通过现有严格 socket 拍摄图像，在 EOS 验证，传送给已声明的订阅方，并在拍摄待处理时停止运行。在声明支持前，应拒绝不可用服务、过期运行或修订、错误设备、无效图像、阻塞的消费者与缺失路由。独立的运动检查必须证明新调用方角色不会绕过 EOS Dispatcher，并且不会用新的命令 ID 重试结果不确定的回复。
 

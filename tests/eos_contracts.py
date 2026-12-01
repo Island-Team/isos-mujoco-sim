@@ -95,12 +95,15 @@ def main():
         datatypes = {item["id"]: item for item in catalog["data_types"]}
         for definition in definitions.values():
             registered = types[definition["id"]]
+            for field in ("interaction_roles", "endpoints"):
+                assert registered.get(field) == definition.get(field), (definition["id"], field)
             for direction in ("inputs", "outputs"):
                 for declared, actual in zip(definition[direction], registered[direction], strict=True):
                     for key in ("name", "data_type", "data_class", "transport", "delivery_mode", "contract"):
-                        assert actual[key] == declared[key], (definition["id"], key)
+                        assert actual.get(key) == declared.get(key), (definition["id"], key)
                     descriptor = datatypes[actual["data_type"]]
-                    assert actual["contract"]["id"] == descriptor["id"]
+                    if actual["delivery_mode"] != "declaration":
+                        assert actual["contract"]["id"] == descriptor["id"]
                     assert descriptor["codec"] == "json_v1"
                     assert descriptor["media_type"] == "application/json"
 
