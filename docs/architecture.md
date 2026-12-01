@@ -33,7 +33,7 @@ Source, package release, graph format, node type, native ABI, socket protocol, a
 <a id="simulator-mapping-for-interaction-roles"></a>
 ## Simulator mapping for interaction roles
 
-**Target design — not implemented.** IsOS proposes per-interaction caller/responder and publisher/subscriber roles for typed graph routes. This page maps that design to the current MuJoCo package without changing its socket, package, node IDs, or benchmark boundary. The [IsOS interaction design](https://github.com/Island-Team/isos-p/blob/docs/interaction-node-roles/docs/isos/design/interaction-nodes.md) owns the graph-level proposal; MuJoCo continues to own only its [private simulator protocol](core/adapter.md).
+The current [package declarations](package.md) describe each EOS-facing device interaction. The [private simulator protocol](core/adapter.md) carries device requests from the selected EOS adapter.
 
 <a id="current-boundary"></a>
 ### Current boundary
@@ -50,7 +50,7 @@ The simulator answers bounded private device requests. EOS is the only robot-sid
 <a id="package-implication"></a>
 ### Package implication
 
-A future package contribution may advertise a camera observation source or a device request service only after IsOS and EOS define and implement the matching versioned interaction declarations and route adapter. The package must not infer a graph role from `camera_capture`, `base_observe`, HTTP GET/POST, or socket direction. Its logical node type remains a simulator-backed device; one registered interaction could be caller-facing while another is publisher-facing. Endpoint addresses and child generations are resolved for a selected run, never authored into graph bytes.
+Each registered actuator service identifies its typed command input and the Dispatcher receipt. The selected graph binds one command input per device. EOS resolves endpoint addresses and child generations for the active run.
 
 The first cross-repository check should capture a frame through the existing strict socket, validate it at EOS, deliver it to a declared subscriber, then stop the run while capture is pending. Reject an unavailable service, stale run or revision, wrong device, invalid frame, blocked consumer, and missing route before claiming support. The separate movement check must prove that no new caller role bypasses EOS Dispatcher, and that an uncertain reply is not retried with a new command ID.
 
