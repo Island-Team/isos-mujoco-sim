@@ -111,3 +111,9 @@ python3 tools/check_docs.py --all
 ```
 
 2026 年 11 月 30 日本地验证通过：三项模式/ABI 检查（含拒绝）、四项保存图准备检查、二十项声明测试、十六项 worker 测试、十二项桩实现身体测试及四项原生适配器 CTest。兼容性工具通过七个声明、21 项 EOS 准入案例及十二个 EI 兼容载荷描述符。日志位于忽略目录 `data/test/five-part-sdk/`。这些检查不能替代完整托管 RoboCasa 包资格验证。
+
+## 原生节点文档验证，2026 年 12 月 5 日
+
+原生相机、底盘、机械臂、夹爪参考页按用途、输入输出、payload 字段、设置及示例整理，精简内部实现说明，保留必要的使用限制和参考链接。修改说明现有源码 0.2.8 候选，保留 RoboCasa 参考，不改变运行时行为，也不发布软件包。相机输入以共享 IsOS schema 为准，不使用私有 socket 信封；原生夹爪 `opening` 保留现有的数值随闭合增大的驱动关节百分比。
+
+验证命令为 `python3 tools/check_docs.py --all`、`python3 tests/fixtures/strict_socket/check.py`、`python3 tests/fixtures/strict_stop_lane/check.py`、`python3 tests/catalogtest.py`、`python3 tests/nodes.py`、`python3 tests/release.py`、`python3 tests/config_modes.py`、`python3 tests/build_env.py` 和 `git diff --check`，均通过。完整命令与输出保存在忽略目录 `data/test/20261205-native-node-docs/`。其中保存的 `check_examples.py` 另行解析四组中英文页面的全部 16 个 JSON 示例，对比双语示例，核对原生 profile 绑定与预算，并按本机 IsOS `contract/schemas/node/` 定义检查相关类型、必填项、枚举、范围及额外字段规则。在本机已准备的检出中运行 `python3 data/test/20261205-native-node-docs/check_examples.py` 可复现该补充检查。此环境缺少 Python `jsonschema`，因此该脚本仅执行针对性的关键字检查，不是完整 JSON Schema 实现，也不解码截短的示意 JPEG。未重跑 C++ 构建、CTest、真实 EOS 准入或 IsOS 软件包资格验证。
