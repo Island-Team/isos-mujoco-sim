@@ -1,22 +1,33 @@
 <a id="eos-机械臂节点"></a>
 # hardware/manipulator 组
 
-[接口目录](../../README_cn.md) · [设计](../../../core/adapter_cn.md) · [运行控制](../../../core/adapter_cn.md) · [English](../../../../docs/node/eos/hardware/manipulator.md)
+[接口目录](../../README_cn.md) · [运行控制](../../../core/adapter_cn.md) · [English](../../../../docs/node/eos/hardware/manipulator.md)
 
-`0.2.8` 候选在 `eos/hardware/manipulator` 注册原生关节位置和 RoboCasa 归一化笛卡尔机械臂。原生 `arm` 将 `eos.hardware.manipulator.device@v0.2` 绑定到 `arm-0`；RoboCasa `right-arm` 将 `eos.hardware.manipulator.normalized_cartesian@v0.2` 绑定到 `robocasa/arm/right-arm`。
+以下说明源码 `0.2.8` 候选的原生机械臂接口。节点类型为 `eos.hardware.manipulator.device@v0.2`；预设节点 `arm` 控制 `native` 服务中的 `arm-0` 设备。
 
+<a id="native-interface-walkthrough"></a>
 <a id="端口与数值"></a>
-### 端口与数值
+## 输入输出
 
-原生节点包含 `command: joint_position_command@v0.2` 和 `observation: joint_state@v0.2`。命令必须且只能包含 `joint_names` 与 `position_rad`：按所选配置顺序排列的六个唯一名称，以及六个有限绝对位置（弧度）。适配器检查配置中的绝对位置限制（3.14 rad），服务检查场景限位。候选不声明 `max_joint_speed_rad_s`；其位置控制器没有经过资格验证的速度保证。状态包含相同关节名称、位置、速度及 `robot_base` 中使用仿真时钟的采样。
+| 方向 | 端口 | 数据类型 | 数据类别 | 契约所有者／版本 |
+| --- | --- | --- | --- | --- |
+| 输入 | `command` | `joint_position_command@v0.2` | `command` | `isos`／`1.0` |
+| 输出 | `observation` | `joint_state@v0.2` | `observation` | `eos`／`0.2` |
 
-RoboCasa 节点包含 `command: normalized_axes_command@v0.2`、`mode: control_mode_command@v0.2` 和 `observation: pose_state@v0.2`。命令要求恰好六个 `axes` 名称（`dx`、`dy`、`dz`、`droll`、`dpitch`、`dyaw`）、`[-1,1]` 内有限数值及 1–1000 且不超过所选限制的整数 `lease_ms`。这些是无量纲控制器输入。模式载荷恰好为 `{"mode":"0"}` 或 `{"mode":"1"}`。每条命令执行一个同步 Gym 步。归一化命令的租期必须覆盖实际控制步长，否则在运动前拒绝；这约束仿真时间，不承诺墙钟看门狗。观测报告 `robot_base` 中的末端位置和单位 `xyzw` 四元数，采样使用单调时钟，不伪造关节状态。
+两端口均声明 `in_process` 传输、`event` 交付和 `required:false`。端口连线可选，但已提交消息中的必填字段不能省略。
 
-命令端口采用 `{owner:"isos",id:<data_type>,version:"1.0"}`。部件 Dispatcher 为每个部件选择一个硬件输入。为此机械臂选择 `command` 或 `mode`；对同一硬件重复绑定不会产生两条受支持路线。
+## 输入 payload
+
+| 字段 | 类型／单位 | 必填条件与含义 |
+| --- | --- | --- |
+| `joint_names` | 六个字符串／— | 必填，与所选 profile 的六关节名称和顺序完全一致，见示例。 |
+| `position_rad` | 六个有限数值／rad | 必填，逐项对应的绝对目标角度；绝对值 ≤3.14，且符合场景关节限位。 |
+
+命令指定关节绝对角度，不是角度增量或末端坐标；不接受速度、租期或 `mode` 字段。此接口不提供经过资格验证的关节速度保证。
+
+所有输入字段无默认值，禁止额外字段。以下示例仅为 `command` 的 payload，运行身份等信息由 EOS 在外层提供。
 
 <a id="命令载荷示例"></a>
-### 命令载荷示例
-
 ```json
 {
   "joint_names": [
@@ -38,15 +49,86 @@ RoboCasa 节点包含 `command: normalized_axes_command@v0.2`、`mode: control_m
 }
 ```
 
+## 输出 payload
+
+以下字段均必填，无缺失默认值；数组按相同索引对应。
+
+| 输出 payload 字段 | 类型／单位 | 原生含义 |
+| --- | --- | --- |
+| `sample` | 对象／— | 必填，来源采样信息，见下文。 |
+| `joint_names` | 六个字符串／— | 必填，顺序与上文命令示例一致的关节名称。 |
+| `position_rad` | 六个有限数值／rad | 必填，实测关节位置，不是请求目标的副本。 |
+| `velocity_rad_s` | 六个有限数值／rad/s | 必填，相同顺序的实测关节速度。 |
+
+`sample` 的结构如下：
+
+| 字段 | 类型／单位 | 原生值或含义 |
+| --- | --- | --- |
+| `source_time_ns` | 非负整数／ns | 来源仿真时间，不是现实时间。 |
+| `clock` | 字符串／— | `simulation`。 |
+| `sequence` | 非负整数／— | 来源物理步序号；重复读取同一状态可能不变。 |
+| `frame_id` | 字符串／— | `robot_base`。 |
+
+输出事件示例：`port` 是端口名，`payload` 是数据；示例数值不是输入命令必然产生的结果。
+
+```json
+{
+  "port": "observation",
+  "payload": {
+    "sample": {
+      "source_time_ns": 100000000,
+      "clock": "simulation",
+      "sequence": 50,
+      "frame_id": "robot_base"
+    },
+    "joint_names": [
+      "shoulder_pan_joint",
+      "shoulder_lift_joint",
+      "elbow_joint",
+      "wrist_1_joint",
+      "wrist_2_joint",
+      "wrist_3_joint"
+    ],
+    "position_rad": [
+      0.1,
+      -0.2,
+      0.1,
+      0,
+      0,
+      0
+    ],
+    "velocity_rad_s": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  }
+}
+```
+
+<a id="载体设置与可用性"></a>
 <a id="准入生命周期与兼容性"></a>
-### 准入、生命周期与兼容性
+## 使用限制
 
-EOS 校验运行、精确软件包及所选部件，再由 Dispatcher 放行类型化命令。插件再次验证标准载荷并映射到私有服务线路，不转发额外字段。坐标系、关节顺序、模式或载荷错误，以及服务不可用，都不会产生成功回执。命令在载荷之外携带所有者提供的运行／修订与持久身份。Stop 关闭准入并要求整机证明；超时或缺失证明仍为未知。
+节点无额外用户设置。适配器须提供 `service_instance:"native"`、`device_id:"arm-0"`；观测上限为 50 Hz、65,536 字节，不保证实际采样频率。控制须经 EOS Dispatcher 准入，格式错误、越界或服务不可用时不能成功执行。命令回执与 `observation` 分开；`command_result` 是宿主回调消息，不是可连线输出端口。Stop 是独立生命周期操作，缺失或部分停止证明仍为 `unknown`；回执不等于 Stop 证明。错误码和停止机制见[运行控制](../../../core/adapter_cn.md)。
 
-截至 `0.2.7` 的精确版本保留旧插件字段、契约元数据及 `state` 输出。`0.2.8` 候选使用新的软件包固定版本；保存图必须明确选择其 `observation` 输出。运行时所有者为旧元数据保留旧转换。构建或验证候选不等于发布或安装发行版。
+`0.2.7` 及更早的精确包保留旧字段、元数据和 `state` 输出；`0.2.8` 图须明确选择 `observation`。本页不代表候选包已发布。
 
-## 载体、设置与可用性
+## RoboCasa 差异
 
-所有端口使用 `in_process` 载体。适配器设置 `service_instance` 与 `device_id` 是必需字符串，必须匹配已验证包及所选设备，不会默认切换到其他服务。相机的尺寸、频率与限制见上文；执行器限值来自所选注册 profile。缺失设置、未知类型或不可用服务阻止准入或就绪。
+类型 `eos.hardware.manipulator.normalized_cartesian@v0.2`，预设节点 `right-arm` 使用 `robocasa` 服务的 `robocasa/arm/right-arm`。
 
-节点类型不声明额外的 authored 设置。预设的硬件 profile 约束控制限值；适配器绑定不会替代 Dispatcher 准入。 预设 observation 上限为 50 Hz、65,536 字节；这是准入上限，不保证实时采样频率。
+| 方向 | 端口 | 数据类型 |
+| --- | --- | --- |
+| 输入 | `command` | `normalized_axes_command@v0.2` |
+| 输入 | `mode` | `control_mode_command@v0.2` |
+| 输出 | `observation` | `pose_state@v0.2` |
+
+`command` 必须且只能包含 `axes:{dx,dy,dz,droll,dpitch,dyaw}` 和整数 `lease_ms`（1–1000，且不超过所选限制）。轴值为 `[-1,1]` 无量纲有限控制输入。`mode` payload 恰为 `{"mode":"0"}` 或 `{"mode":"1"}`。每条命令执行一个同步 Gym 步，归一化命令租期须覆盖实际步长。每个部件的 Dispatcher 选择 `command` 或 `mode` 中的一个硬件输入，不重复绑定。输出为 `robot_base` 中的末端位置及单位 `xyzw` 四元数，使用单调时钟，不输出伪造的关节状态。
+
+## 参考位置
+
+[节点端口、设置与预设](../../../../tools/nodes.py) · [payload 校验与输出组装](../../../../src/plugin/node.cpp) · [服务行为与 Stop](../../../core/adapter_cn.md)
