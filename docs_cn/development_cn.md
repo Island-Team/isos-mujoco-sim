@@ -67,6 +67,12 @@ python3 tests/package_logs.py <check-output-directory>
 ```
 
 <a id="interaction-route-todo"></a>
+## IsOS 托管渲染和 Stop 验证
+
+按上文执行完整接口回放。使用 `python3 tests/package_logs.py <check-output>` 核查软件包标准输出时，设置 `ISOS_LOG_DETAIL=verbose`。RoboCasa 图选择 `services.robocasa.render_backend = "glx-software"`，并让 IsOS 能访问 X11 显示。回放对两个后端验证观测、命令接受与拒绝、确认 Stop 和清理服务套接字。
+
+桌面验收使用现有 RoboCasa 图的副本，保留四路 1280 × 720 相机配置。选用候选软件包后，Check 和 Apply 成功，EI 与 EOS 均确认 Run，收到相机帧，且两方均确认 Stop。证据保存在忽略目录 `data/test/current-isos-interfaces/`。
+
 ## 交互路线验收 TODO
 
 **目标设计——尚未实现。** 本任务依赖 IsOS 与 EOS 实现版本化交互声明和路线准入。
