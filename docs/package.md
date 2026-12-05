@@ -108,7 +108,7 @@ ISOS_SDK=/absolute/path/to/isos-p
   --output data/test/five-part-sdk/compatibility
 ```
 
-Build the owner binary from that selected checkout before checking. The tool validates all seven node declarations against the public schema, rejects a changed vendored hardware ABI, exercises EOS catalog/admission checks, and composes its twelve used payload descriptors through the public EI datatype registry. Its summary and owner logs stay in the selected output directory. This is local compatibility evidence; the EOS admission fixture uses an owner projection, and it does not prove manager Apply, EI route availability, full RoboCasa runtime behavior or release qualification. Follow the qualification workflow above for those boundaries.
+Build the owner binary from that selected checkout before checking. The tool validates all seven node declarations against the public schema, rejects a changed vendored hardware ABI, exercises EOS catalog/admission checks, and composes its thirteen used payload descriptors (including the declaration-only command receipt) through the public EI datatype registry. Its summary and owner logs stay in the selected output directory. This is local compatibility evidence; the EOS admission fixture uses an owner projection, and it does not prove manager Apply, EI route availability, full RoboCasa runtime behavior or release qualification. Follow the qualification workflow above for those boundaries.
 
 The body preparation tool can emit a complete saved graph instead of a discovery fragment. See [RoboCasa preparation](core/robocasa.md) for discovery prerequisites. Use explicit supported IsOS bounds:
 

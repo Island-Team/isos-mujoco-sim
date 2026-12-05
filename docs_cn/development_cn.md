@@ -98,6 +98,14 @@ python3 tests/package_logs.py <check-output-directory>
 
 ## SDK 封装验证
 
+### 硬件接口对齐核对，2026 年 12 月 5 日
+
+以明确选定的 IsOS `56b84dcc5df9944f1cee3a894b7e0dc5ab4b3e02` 核对 MuJoCo 源码 `2385390f07c7654fe86b03ba2aa8aa0dba239ede`。硬件 ABI 头文件逐字节一致。七类贡献节点声明通过所选节点 schema；所用十三个数据类型描述符（含仅声明的回执）均能从所选源码的规范目录解析，并通过 `DataTypeRegistry` 组合。相机、底盘、机械臂和夹爪中英文参考页的十六个 JSON 示例均通过 JSON Schema 验证、拒绝额外顶层字段，且双语示例一致。这些检查没有要求修改运行接口。示例通过不代表运行中的插件必定生成或接收相同载荷。
+
+使用所选检出的现有 `ei/.venv/bin/python`，`tests/check_sdk.py --isos-root <selected-isos>`（3 项）、`tests/robot_graph.py --isos-root <selected-isos>`（4 项）、`tests/nodes.py`（20 项）和 `tests/robocasaworker.py`（16 项）均通过。`PYTHONPATH=. .local/robocasa-venv/bin/python tests/robotbody.py` 通过 12 项桩测试。`python3 tools/check_docs.py --all`、`python3 tests/fixtures/strict_socket/check.py` 和 `python3 tests/fixtures/strict_stop_lane/check.py` 均通过；冻结矩阵仅为静态证据。worker 测试需要本地 Unix socket；沙箱拒绝该操作，脱离该限制重跑同一套测试后通过。日志与补充核对脚本保存在忽略目录 `data/test/20261205-hardware-alignment/`；在本机已准备的检出中运行 `<selected-isos>/ei/.venv/bin/python data/test/20261205-hardware-alignment/audit.py --isos-root <selected-isos>` 可复现补充核对。JSON Schema 验证不解码示例中截短的 JPEG。
+
+本地检出没有已构建插件，且缺少 C++ Protobuf/gRPC 开发依赖。没有下载依赖或仿真资源。针对这两个精确源码提交，C++ 构建、适配器 CTest、新构建 EOS 的准入检查、真实服务故障/Stop 回放及所选服务的 IsOS 包资格验证仍未验证。声明运行兼容或发行资格前，须按现有流程完成这些检查。
+
 针对所选 IsOS 源码及新构建的核心二进制运行 [SDK 兼容性检查](package_cn.md#从封装层使用五部分-sdk)。在本仓库根目录运行其他封装检查：
 
 ```sh
