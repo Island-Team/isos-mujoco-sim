@@ -52,7 +52,7 @@
 
 使用 `./build.sh --output 绝对路径的空目录 --version 0.2.8` 或更高的未使用版本构建候选版。截至 v0.2.6 的已发布标签保持不变。只有两套预设都通过 IsOS `pkg check` 回放，包括拒绝、崩溃、日志和停止场景，候选版才可发布。
 
-RoboCasa 服务的 `render_backend` 默认为 `egl`，用于无显示部署。如果 EGL 设备初始化失败且本机可访问 X11 显示，请在 IsOS 软件包配置中为 `robocasa` 服务选择 `glx-software`。工作进程在导入 MuJoCo 前配置 Mesa 软件 GLX。如果管理器没有 `DISPLAY`，此选择会被拒绝。更改软件包配置后重新执行 Check 和 Apply。
+在 IsOS 中打开**软件包配置 → RoboCasa 服务 → 渲染后端**，选择由软件包管理的工作进程使用的渲染器。新配置默认为**软件 GLX（X11）**（`glx-software`），要求管理器环境中的 `DISPLAY` 指向可访问的 X11 显示。无显示主机如果具备兼容的 EGL 驱动，可选择 **EGL（无显示）**（`egl`）。已保存的选项优先于默认值。更改渲染后端后，保存配置并重新执行 Check 和 Apply。
 
 RoboCasa 启动器通过 `ISOS_PACKAGE_PYTHON` 接收 `host.python_interpreter`，用 `-B` 执行包内 worker。软件包包含 Python 源码，不包含冻结的 Python 二进制文件或 RoboCasa 环境。IsOS 在 Apply 和 Run 校验所选解释器和资源路径；启动器还要求解释器可执行。缺少 Python 模块或环境不兼容时，worker 在健康检查就绪前启动失败。只选原生服务时不要求 Python。
 

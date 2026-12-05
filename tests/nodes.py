@@ -77,7 +77,12 @@ class NodeContributionTests(unittest.TestCase):
                  if field["name"] == "scene")
     task = next(field for field in sections["services.robocasa"]["fields"]
                 if field["name"] == "task")
-    for field in (scene, task):
+    renderer = next(field for field in sections["services.robocasa"]["fields"]
+                    if field["name"] == "render_backend")
+    self.assertEqual({option["value"] for option in renderer["options"]}, {"egl", "glx-software"})
+    self.assertEqual(renderer["default"], "glx-software")
+    self.assertEqual(renderer["default"], config["services"]["robocasa"]["render_backend"])
+    for field in (scene, task, renderer):
       self.assertEqual(field["type"], "enum")
       self.assertEqual(len({option["value"] for option in field["options"]}),
                        len(field["options"]))

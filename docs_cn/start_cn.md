@@ -196,7 +196,7 @@ isos pkg configure island/mujoco-sim@0.2.8 --service native
 isos pkg configure island/mujoco-sim@0.2.8 --service robocasa
 ```
 
-归档名以 `release.json` 的实际声明为准。原生服务需要所选 MuJoCo 安装；RoboCasa 需要配置的 Python 解释器与资产。Apply 前检查并保存包配置。交互式 RoboCasa 配置在路径缺失时提供安装选项；拒绝后仍可手工配置。如果部署无法初始化 EGL 且可访问 X11，请在 [RoboCasa 服务配置](package_cn.md)中选择 `glx-software`。
+归档名以 `release.json` 的实际声明为准。原生服务需要所选 MuJoCo 安装；RoboCasa 需要配置的 Python 解释器与资产。Apply 前检查并保存包配置。交互式 RoboCasa 配置在路径缺失时提供安装选项；拒绝后仍可手工配置。渲染后端选项和显示要求见 [RoboCasa 服务配置](package_cn.md)。
 
 在 IsOS 选择包的 Native robot 或 RoboCasa robot 节点集。执行器命令输入经过 EOS parts Dispatcher 绑定，并填写相机尺寸。验证图、Apply 修订，再 Run。安装与 Apply 都不启动部署。IsOS 只启动所选服务并将端点传给 EOS；EOS 检查设备健康后才使端口就绪。参见[包声明](package_cn.md)与[节点组](node/README_cn.md)。
 

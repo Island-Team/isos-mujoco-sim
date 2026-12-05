@@ -13,4 +13,4 @@ scene = "pick-place"
 robot = "PandaOmron"
 task = "CloseFridge"
 seed = 42
-render_backend = "egl"
+render_backend = "glx-software"

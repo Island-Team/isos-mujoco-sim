@@ -196,7 +196,7 @@ isos pkg configure island/mujoco-sim@0.2.8 --service native
 isos pkg configure island/mujoco-sim@0.2.8 --service robocasa
 ```
 
-Use the archive basename actually declared in `release.json`. The native service needs the selected MuJoCo installation; RoboCasa needs its configured Python interpreter and assets. Review and save package configuration before Apply. Interactive RoboCasa configuration offers setup when paths are absent; declining leaves manual configuration available. If deployment fails to initialize EGL and X11 is available, choose `glx-software` in the [RoboCasa service configuration](package.md).
+Use the archive basename actually declared in `release.json`. The native service needs the selected MuJoCo installation; RoboCasa needs its configured Python interpreter and assets. Review and save package configuration before Apply. Interactive RoboCasa configuration offers setup when paths are absent; declining leaves manual configuration available. For the renderer selection and display requirements, see the [RoboCasa service configuration](package.md).
 
 Select the package's Native robot or RoboCasa robot node set in IsOS. Bind actuator command inputs through an EOS parts Dispatcher and supply the selected camera sizes. Validate the graph, Apply its revision, then Run. Installation and Apply do not start a deployment. IsOS starts only selected services and passes their endpoints to EOS; EOS checks device health before making ports ready. See [package declarations](package.md) and [node groups](node/README.md).
 
