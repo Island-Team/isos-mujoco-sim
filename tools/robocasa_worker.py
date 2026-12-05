@@ -85,6 +85,19 @@ def reset_seed(value: str) -> int:
     return seed
 
 
+def configure_managed_renderer(backend: str) -> None:
+    """Configure the package-selected renderer before importing MuJoCo."""
+    if backend == "egl":
+        os.environ["MUJOCO_GL"] = "egl"
+    elif backend == "glx-software":
+        if not os.environ.get("DISPLAY"):
+            raise ValueError("RoboCasa software GLX requires an accessible X11 DISPLAY")
+        os.environ.update(MUJOCO_GL="glx", LIBGL_ALWAYS_SOFTWARE="1",
+                          __GLX_VENDOR_LIBRARY_NAME="mesa")
+    else:
+        raise ValueError("unsupported RoboCasa rendering backend")
+
+
 def create_hardware(task: str, seed: int, assets: str, width: int, height: int,
                     robot: str | None = None, camera_sizes=None):
     if not assets or not Path(assets).is_dir():
@@ -244,7 +257,7 @@ class Service:
                     raise
                 self.sequence += 1
                 self._record_measurement()
-                result = {"accepted": True, "sequence": self.sequence,
+                result = {"version": "2.0.0", "accepted": True, "sequence": self.sequence,
                           "generation_id": self.generation_id}
                 self.commands[command_id] = {"fingerprint": fingerprint, "result": result}
                 return result
@@ -340,6 +353,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--socket", type=Path, required=True)
     args = parser.parse_args()
+    backend = os.environ.get("ISOS_ROBOCASA_RENDER_BACKEND")
+    if backend is not None:
+        configure_managed_renderer(backend)
     task = os.environ.get("ISOS_ROBOCASA_TASK", "CloseFridge")
     seed = reset_seed(os.environ.get("ISOS_ROBOCASA_SEED", "42"))
     assets = os.environ.get("ISOS_ROBOCASA_ASSETS", "")

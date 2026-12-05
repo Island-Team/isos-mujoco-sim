@@ -349,6 +349,7 @@ def full_hardware_contributions(version: str) -> dict:
          {"name": "ISOS_ROBOCASA_ASSETS", "value": "${config.host.robocasa_assets}"},
          {"name": "ISOS_ROBOCASA_ROBOT", "value": "${config.service.robot}"},
          {"name": "ISOS_ROBOCASA_TASK", "value": "${config.service.task}"},
+         {"name": "ISOS_ROBOCASA_RENDER_BACKEND", "value": "${config.service.render_backend}"},
          {"name": "ISOS_ROBOCASA_SEED", "value": "${config.service.seed}"},
          *([{"name": "ISOS_ROBOCASA_CAMERA_SIZES", "value": "${selected_nodes.settings_json}"}]
            if per_camera_size(version) else [

@@ -26,8 +26,9 @@ def build_graph(manifest: dict, instance: str = "primary", camera_size=(CAMERA_D
     manifest_digest = hashlib.sha256(encoded).hexdigest()
     prefix = f"eos/{instance}/"
     dispatcher = prefix + "dispatcher/parts/control"
-    nodes, controls, members, bindings = {}, [], [], []
-    for part in manifest["parts"]:
+    nodes, hardware, controls, members, bindings = {}, {}, [], [], []
+    next_slot = {}
+    for part in sorted(manifest["parts"], key=lambda part: part["id"]):
         role = part["role"]
         group = "manipulator" if role == "arm" else role
         if group not in templates:
@@ -38,7 +39,18 @@ def build_graph(manifest: dict, instance: str = "primary", camera_size=(CAMERA_D
         profile.pop("id", None)
         profile["label"] = name
         profile["description"] = f"Discovered {manifest['robot']} {role}"
-        profile["adapter"]["settings"]["device_id"] = part["id"]
+        slot = next_slot.get(role, 0)
+        next_slot[role] = slot + 1
+        hardware_id = f"{role}-{slot}"
+        profile["hardware_id"] = hardware_id
+        adapter = profile["adapter"]
+        adapter["settings"].pop("device_id", None)
+        hardware[hardware_id] = {
+            "eos_instance": instance,
+            "package": deepcopy(adapter["package"]),
+            "service_instance": adapter["settings"]["service_instance"],
+            "device_id": part["id"],
+        }
         profile["adapter"]["settings"]["robot_manifest_digest"] = manifest_digest
         profile["inputs"] = {}
         if role == "camera":
@@ -55,7 +67,7 @@ def build_graph(manifest: dict, instance: str = "primary", camera_size=(CAMERA_D
         if part["can_observe"]:
             if role != "camera":
                 profile["adapter"]["settings"]["frequency_hz"] = 10.0
-            members.append({"id": part["id"], "node": path, "port": "frame" if role == "camera" else "observation",
+            members.append({"id": hardware_id, "node": path, "port": "frame" if role == "camera" else "observation",
                             "type_id": {"arm": "pose_state@v0.2", "base": "pose_state@v0.2",
                               "gripper": "gripper_state@v0.2", "torso": "joint_channels@v0.1",
                               "camera": "image_frame@v0.2"}[role],
@@ -64,12 +76,12 @@ def build_graph(manifest: dict, instance: str = "primary", camera_size=(CAMERA_D
             port = name.replace("-", "_")
             bindings.append({"port": port, "hardware_node": path, "hardware_input": "command"})
             profile["inputs"]["command"] = {"node": dispatcher, "output": port}
-            control = {"id": part["id"], "part": part["id"], "node": "eos/" + path.removeprefix(prefix),
+            control = {"id": hardware_id, "part": hardware_id, "node": "eos/" + path.removeprefix(prefix),
                        "port": "command", "dispatcher": "eos/" + dispatcher.removeprefix(prefix), "part_port": port,
                        "schema": part["command_schema"], "description": part["semantics"],
                        "units": part["unit"], "frame": part["frame"],
                        "positive_directions": part["positive_directions"],
-                       "prerequisites": [part["id"]] if part["can_observe"] else []}
+                       "prerequisites": [hardware_id] if part["can_observe"] else []}
             if "stop_payload" in part:
                 control["stop_payload"] = part["stop_payload"]
             control["description"] += "; " + part.get("mapping", "") + "; output/actuator bounds=" + json.dumps(
@@ -79,9 +91,9 @@ def build_graph(manifest: dict, instance: str = "primary", camera_size=(CAMERA_D
                 control["description"] += "; physical output units=" + json.dumps(part["output_units"], separators=(",", ":"))
             controls.append(control)
         nodes[path] = profile
-    nodes[dispatcher] = {"node_type": "eos.dispatcher.parts.control@v0.2", "inputs": {},
+    nodes[dispatcher] = {"node_type": "eos.dispatcher.parts.control_event@v0.2", "inputs": {},
                          "label": "Discovered robot body Dispatcher", "settings": {"parts": bindings}}
-    return {"nodes": nodes, "capabilities": {"controls": controls},
+    return {"nodes": nodes, "hardware": hardware, "capabilities": {"controls": controls},
             "members": members, "robot_manifest": manifest, "robot_manifest_digest": manifest_digest,
             "package": {"id": "island/mujoco-sim", "version": PACKAGE_VERSION}}
 
@@ -109,7 +121,8 @@ def build_saved_graph(fragment: dict, *, robot_id: str, instance: str,
     package = fragment["package"]
     return {
         "version": "0.2.1",
-        "robots": {robot_id: {"name": fragment["robot_manifest"]["robot"]}},
+        "robots": {robot_id: {"name": fragment["robot_manifest"]["robot"],
+                              "hardware": deepcopy(fragment.get("hardware", {}))}},
         "eos_instances": {instance: {"robot_id": robot_id}},
         "requirements": {
             "isos_min_inclusive": isos_min_inclusive,

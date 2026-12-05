@@ -48,6 +48,13 @@
        "options": [
          {"value": "CloseFridge", "label": {"en": "Close fridge", "cn": "关闭冰箱"}}
        ]},
+      {"name": "render_backend", "type": "enum", "required": true, "default": "egl",
+       "label": {"en": "Rendering backend", "cn": "渲染后端"},
+       "description": {"en": "Use EGL for headless rendering or software GLX with an accessible X11 display.", "cn": "无显示环境使用 EGL；可访问 X11 显示时可使用软件 GLX。"},
+       "options": [
+         {"value": "egl", "label": {"en": "EGL (headless)", "cn": "EGL（无显示）"}},
+         {"value": "glx-software", "label": {"en": "Software GLX (X11)", "cn": "软件 GLX（X11）"}}
+       ]},
       {"name": "seed", "type": "integer", "required": true,
        "min": 0, "max": 4294967295, "default": 42,
        "label": {"en": "Reset seed", "cn": "重置种子"},
