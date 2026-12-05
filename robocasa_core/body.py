@@ -383,6 +383,10 @@ class BodyHardware:
             for name, value, kind in zip(names, positions, kinds)]
 
   def step(self) -> Mapping[str, Any]:
+    self._advance(refresh_observation=True)
+    return self.observe()
+
+  def _advance(self, *, refresh_observation: bool) -> None:
     self._ready()
     action = np.zeros(self._controller.action_limits[0].shape, dtype=np.float64)
     for name, controller in self._controller.part_controllers.items():
@@ -421,14 +425,14 @@ class BodyHardware:
       action[-1] = self._mode
     try:
       raw, _, done, _ = self._env.step(action)
-      self._observation = self._filter(raw)
-      self._record_measurement_time()
+      if refresh_observation:
+        self._observation = self._filter(raw)
+        self._record_measurement_time()
       self._done = bool(done)
     except Exception:
       self._faulted = True
       self._observation = None
       raise
-    return self.observe()
 
   def stop_motion(self) -> bool:
     self._ready()
@@ -438,7 +442,7 @@ class BodyHardware:
     prior = np.asarray(self._env.sim.data.qpos)[self._controlled_qpos].copy()
     stable = 0
     for _ in range(24):
-      self.step()
+      self._advance(refresh_observation=False)
       current = np.asarray(self._env.sim.data.qpos)[self._controlled_qpos].copy()
       stable = stable + 1 if np.allclose(current, prior, rtol=0, atol=1e-4) else 0
       if stable >= 2:
