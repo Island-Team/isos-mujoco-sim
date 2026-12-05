@@ -106,6 +106,14 @@ Free-camera recovery verification, 30 November 2026: the isolated candidate rest
 
 ## SDK wrapper verification
 
+### Hardware alignment audit, 5 December 2026
+
+MuJoCo source `2385390f07c7654fe86b03ba2aa8aa0dba239ede` was checked against explicitly selected IsOS `56b84dcc5df9944f1cee3a894b7e0dc5ab4b3e02`. The hardware ABI headers are byte-identical. The seven contributed node declarations pass the selected node schema; all thirteen used datatype descriptors, including the declaration-only receipt, resolve through the selected source's canonical catalog and compose through `DataTypeRegistry`. The sixteen JSON examples in the camera, base, manipulator and gripper EN/CN references pass JSON Schema validation, reject an extra top-level field, and match their translations. No runtime interface change was required by these checks. A passing example does not prove that the running plugin emits or accepts the same payload.
+
+Using the selected checkout's prepared `ei/.venv/bin/python`, `tests/check_sdk.py --isos-root <selected-isos>` (3 tests), `tests/robot_graph.py --isos-root <selected-isos>` (4), `tests/nodes.py` (20) and `tests/robocasaworker.py` (16) passed. `PYTHONPATH=. .local/robocasa-venv/bin/python tests/robotbody.py` passed 12 stubbed tests. `python3 tools/check_docs.py --all`, `python3 tests/fixtures/strict_socket/check.py` and `python3 tests/fixtures/strict_stop_lane/check.py` passed; the frozen matrices are static evidence only. Worker tests require local Unix sockets; the sandbox denied these operations, and the same suite passed outside that restriction. Logs and the supplemental audit helper are retained under ignored `data/test/20261205-hardware-alignment/`; rerun the helper with `<selected-isos>/ei/.venv/bin/python data/test/20261205-hardware-alignment/audit.py --isos-root <selected-isos>` in this prepared checkout. JSON Schema validation does not decode the illustrative truncated JPEG.
+
+The local checkout has no built plugin and lacks C++ Protobuf/gRPC development dependencies. No dependencies or simulation assets were downloaded. A C++ build, adapter CTests, freshly built EOS admission, real service failure/Stop replay and selected-service IsOS package qualification remain unverified for these exact source commits. Complete those checks using the existing procedures before claiming runtime compatibility or release qualification.
+
 Run the [SDK compatibility check](package.md#use-the-five-sdk-parts-from-the-wrapper) against the selected IsOS checkout and freshly built owner binaries. Additional wrapper checks from this repository root are:
 
 ```sh
