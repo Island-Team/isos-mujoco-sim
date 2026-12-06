@@ -90,6 +90,11 @@ def main():
                     observe, size = argument({"op": "observe"})
                     assert api.observe(observer, observe, size) == 0
                     sample = emitted[-1]
+                    if kind == "manipulator":
+                        assert sample["port"] == "end_effector_pose"
+                        assert len(sample["payload"]["position_m"]) == 3
+                        assert len(sample["payload"]["orientation_xyzw"]) == 4
+                        sample = emitted[-2]
                     assert sample["port"] == "observation"
                     assert sample["payload"]["sample"]["frame_id"] == sample_frame
                     if kind == "base":
@@ -101,6 +106,22 @@ def main():
                         assert len(sample["payload"]["joint_names"]) == 6
                         assert len(sample["payload"]["position_rad"]) == 6
                         assert len(sample["payload"]["velocity_rad_s"]) == 6
+                        pose = {"reference": "relative", "position_m": [0, 0, 0],
+                                "orientation_quat_xyzw": [0, 0, 0, 1]}
+                        for command_id, payload, expected in (
+                                ("pose-hold", pose, "succeeded"),
+                                ("pose-unreachable", {"reference": "absolute",
+                                 "frame_id": "robot_base", "position_m": [1.9, 0, 0],
+                                 "orientation_quat_xyzw": [0, 0, 0, 1]}, "failed")):
+                            command, size = argument({"run_id": "run-test", "revision": "revision-test",
+                                                      "port": "pose", "payload": payload,
+                                                      "command_id": command_id, "stop_epoch": "0"})
+                            assert api.command(observer, command, size) == 0
+                            result = emitted[-1]
+                            assert result["port"] == "command_result"
+                            assert result["payload"]["status"] == expected, result
+                            if expected == "failed":
+                                assert result["payload"]["error"]["code"] == "unreachable"
                 finally:
                     api.destroy(observer)
             config, size = argument({"run_id": "run-test", "revision": "revision-test",

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <stop_token>
+
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -18,6 +20,7 @@ namespace eos_mujoco {
 struct Command {
   enum class Type {
     ArmMoveL,
+    ArmMovePose,
     ArmMoveJ,
     ArmStop,
     BaseDrive,
@@ -28,6 +31,7 @@ struct Command {
     Halt
   } type;
   std::array<double, 7> values{};  // XYZ+quaternion, six joints, or base x/y/yaw.
+  bool relative_pose = false;
   bool close = false;
   double force_n = 0;
 };
@@ -83,6 +87,7 @@ class SimEngine {
   SimEngine& operator=(const SimEngine&) = delete;
   bool Load(std::string* error);
   bool Reset(std::uint64_t seed, std::string* error);
+  static const std::array<const char*, 6>& ArmJointNames();
   CommandResult Execute(const Command& command,
                         std::optional<std::uint64_t> expected_stop_epoch = std::nullopt);
   StopProof ManagedStop(std::uint64_t reserved_epoch);
@@ -95,6 +100,8 @@ class SimEngine {
   bool SetCameraPose(const CameraPose& pose);
   Score GetScore() const;
   void Step(int steps);
+  void RunClock(std::stop_token shutdown, const std::atomic_bool& stop,
+                const std::atomic_bool& paused, std::mutex& clock_mutex);
   bool MotionActive() const { return active_motion_.load(); }
   std::string SceneProfile() const;
   bool JointTargetsInRange(const std::array<double, 6>& targets) const;

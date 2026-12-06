@@ -372,23 +372,10 @@ void Serve(const std::filesystem::path& simulator_socket,
       v2_server = std::make_unique<V2Server>(v2_socket, engine, managed_strict_socket);
     if (gui) live_window = std::make_unique<GuiWindow>(engine);
     std::cout << "mujoco_native_ready" << std::endl;
-    std::atomic_bool ticker_stop{false};
-    std::thread ticker([&] {
-      auto next = std::chrono::steady_clock::now();
-      while (!ticker_stop.load() && !stop.load()) {
-        next += std::chrono::milliseconds(2);
-        {
-          std::lock_guard clock_lock(clock_mutex);
-          if (!paused.load()) engine.Step(1);
-        }
-        const auto now = std::chrono::steady_clock::now();
-        if (next < now - std::chrono::milliseconds(20)) next = now;
-        std::this_thread::sleep_until(next);
-      }
+    std::jthread ticker([&](std::stop_token shutdown) {
+      engine.RunClock(shutdown, stop, paused, clock_mutex);
     });
     while (!stop.load()) std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    ticker_stop.store(true);
-    ticker.join();
   } catch (...) {
     if (benchmark_server) benchmark_server->Shutdown();
     v2_server.reset();

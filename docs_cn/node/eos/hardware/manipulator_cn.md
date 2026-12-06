@@ -10,6 +10,8 @@
 
 原生节点包含 `command: joint_position_command@v0.2` 和 `observation: joint_state@v0.2`。命令必须且只能包含 `joint_names` 与 `position_rad`：按所选配置顺序排列的六个唯一名称，以及六个有限绝对位置（弧度）。适配器检查配置中的绝对位置限制（3.14 rad），服务检查场景限位。候选不声明 `max_joint_speed_rad_s`；其位置控制器没有经过资格验证的速度保证。状态包含相同关节名称、位置、速度及 `robot_base` 中使用仿真时钟的采样。
 
+原生 `pose` 输入使用 `end_effector_pose_command@v0.1`。其载荷与开发 HTTP 和 WebSocket 相同，支持 `robot_base` 下的绝对目标和相对于工具坐标系的变换。`end_effector_pose` 输出发布 `pose_state@v0.2`，与关节状态来自同一仿真采样。Dispatcher 部件绑定选择关节或位姿输入。
+
 RoboCasa 节点包含 `command: normalized_axes_command@v0.2`、`mode: control_mode_command@v0.2` 和 `observation: pose_state@v0.2`。命令要求恰好六个 `axes` 名称（`dx`、`dy`、`dz`、`droll`、`dpitch`、`dyaw`）、`[-1,1]` 内有限数值及 1–1000 且不超过所选限制的整数 `lease_ms`。这些是无量纲控制器输入。模式载荷恰好为 `{"mode":"0"}` 或 `{"mode":"1"}`。每条命令执行一个同步 Gym 步。归一化命令的租期必须覆盖实际控制步长，否则在运动前拒绝；这约束仿真时间，不承诺墙钟看门狗。观测报告 `robot_base` 中的末端位置和单位 `xyzw` 四元数，采样使用单调时钟，不伪造关节状态。
 
 命令端口采用 `{owner:"isos",id:<data_type>,version:"1.0"}`。部件 Dispatcher 为每个部件选择一个硬件输入。为此机械臂选择 `command` 或 `mode`；对同一硬件重复绑定不会产生两条受支持路线。

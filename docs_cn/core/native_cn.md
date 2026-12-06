@@ -17,6 +17,39 @@
 
 2026-11-16 执行 `ctest --test-dir build -R '^(core-launch|launcher-lifecycle|strict-socket|strict-socket-navigation)$' --output-on-failure`，4/4 项通过，覆盖直接核心可执行文件、开发启动器和两个受管理原生场景。完整输出保存在忽略目录 `data/test/20261116-core-api-parity/ctest.log`。
 
+共享时钟验证通过六项 CTest 用例，覆盖原生引擎、HTTP、节点适配器、严格套接字、夹爪和 Stop 通道。运行 `ctest --test-dir build -R "^(dev-control|engine-test|strict-socket|strict-gripper|strict-stop-lane|eos-node-plugin-v2)$" --output-on-failure`。运行 `python3 tests/robocasaworker.py` 验证 RoboCasa 工作进程，共通过 16 项。日志位于 `data/test/shared-control/`。
+
+<a id="dev-http-and-websocket"></a>
+
+## 开发模式的 HTTP 和 WebSocket
+
+原生 HTTP 模式和托管节点模式使用同一个核心仿真时钟及追赶策略。两种模式均返回引擎是否接受命令以及命令状态。
+
+`--launch-mode dev` 在 IPv4 环回地址上启动一个支持 WebSocket 升级的 HTTP 监听器，默认由操作系统选择端口。该模式拒绝模拟器、基准及私有套接字选项。HTTP `POST /v1/command` 和 `/v1/ws` 文本消息均接收相同的 JSON 命令。命令使用包含 `type` 和 `payload` 的对象。载荷与托管节点输入相同。每条命令返回一个结果。请求上限为 16 KiB，最多允许八个并发连接。
+
+绝对关节位置使用 `joint_position_command@v0.2`，`base_link` 下带租期（1–1000 ms）的底盘速度使用 `base_twist_command@v0.2`，夹爪开合使用 `gripper_binary_command@v0.2`。原生机械臂接受标准 `end_effector_pose_command@v0.1` 以指定完整的末端位姿。绝对目标使用 `robot_base`。相对目标省略 `frame_id`，以命令开始时测量的工具坐标系为基准应用变换。位置单位为米，向量长度上限为 2 m，`orientation_quat_xyzw` 为单位四元数。
+
+```json
+{
+  "type": "end_effector_pose_command@v0.1",
+  "payload": {
+    "reference": "absolute",
+    "frame_id": "robot_base",
+    "position_m": [-0.33, 0.51, 0.43],
+    "orientation_quat_xyzw": [0, 0, 0, 1]
+  }
+}
+```
+
+核心在模型关节范围内求解位姿逆运动学，并执行得到的关节目标。关节命令要求每个关节误差小于或等于 0.035 rad。位姿命令要求仿真工具点的位置误差小于 0.02 m，且姿态误差小于 0.08 rad。求解失败可返回 `unreachable`，目标在有限仿真时间内未收敛时返回 `timeout`。底盘速度在提交带租期的控制后成功。夹爪检查仿真行程或抓取状态。
+
+命令响应包含 `ok`、`accepted` 和 `status`（`succeeded` 或 `failed`）。失败包含 `error.code` 和 `error.message`。引擎结果包含仿真 `timestamp_ns` 和步数 `sequence`。HTTP 对命令结果返回 200，包括校验及执行失败，媒体类型错误返回 415。WebSocket 以 JSON 文本消息返回同样的命令结果。
+
+`GET /v1/observation/{device}` 返回 `type` 和带类型的 `payload`。当所选场景提供相应设备时，原生设备 ID `base-0`、`arm-0`、`arm-pose`、`gripper-0` 和 `cam-0` 分别提供 `base_state@v0.2`、`joint_state@v0.2`、`pose_state@v0.2`、`gripper_state@v0.2` 和 `image_frame@v0.2`。托管 EOS 机械臂通过 `command` 和 `pose` 端口接收相同的关节和位姿命令，并通过 `end_effector_pose` 发布工具位姿。
+
+
+运行 `ctest --test-dir build -R "^(dev-control|launcher-lifecycle)$" --output-on-failure` 可检查关节运动、绝对和相对位姿逆运动学、拒绝响应、带类型的观测、HTTP/WebSocket 结果一致性，以及仅开发模式的启动和关闭。2026-12-03 的 13 项原生回归测试全部通过，其中包括以上两项检查。输出保存在已忽略的 `data/test/native-dev-control/`。
+
 <a id="历史模拟器-rpc"></a>
 ## 历史模拟器 RPC
 

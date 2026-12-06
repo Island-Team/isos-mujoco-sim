@@ -5,6 +5,7 @@ from pathlib import Path
 from subprocess import run
 from sys import argv
 from tempfile import TemporaryDirectory
+import http.client
 import os
 
 
@@ -29,6 +30,23 @@ def main() -> None:
     assert not (run_dir / 'simulator.sock').exists()
     assert not (run_dir / 'benchmark.sock').exists()
     assert not (run_dir / 'simulator.pid').exists()
+
+    try:
+      dev = run([*command, '--launch-mode', 'dev'], cwd=folder, capture_output=True,
+                text=True, check=True, timeout=20)
+      port = int((run_dir / 'dev.port').read_text())
+      assert f'http://127.0.0.1:{port}' in dev.stdout
+      assert f'ws://127.0.0.1:{port}/v1/ws' in dev.stdout
+      assert not list(run_dir.glob('*.sock'))
+      connection = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
+      try:
+        connection.request('GET', '/health')
+        assert connection.getresponse().status == 200
+      finally:
+        connection.close()
+    finally:
+      run([str(killer), '--run-dir', str(run_dir)], cwd=folder, check=True, timeout=10)
+    assert not (run_dir / 'dev.port').exists()
 
     (run_dir / 'simulator.pid').write_text(f'{os.getpid()} 0\n')
     (run_dir / 'simulator.sock').write_text('leave unrelated state alone')

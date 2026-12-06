@@ -8,6 +8,8 @@ The `0.2.8` candidate registers the native `eos.hardware.base.device@v0.2` and R
 <a id="ports-and-values"></a>
 ### Ports and values
 
+The RoboCasa adapter also offers `twist` with `base_twist_hold_command@v0.2`. Commands use `base_link` while pose observations remain world-relative. The qualified PandaOmron controller accepts a planar speed norm up to 1 m/s and absolute yaw rate up to 1.5 rad/s. The worker holds the target across ticks for the supplied lease. When omitted, the hardware uses its 1000 ms default, capped by the selected movement limit. A newer twist replaces it. Zero twist, expiry, or Stop clears the target. A normalized base command clears a held twist and applies for one step.
+
 Both nodes have an optional in-process `command` input and an `observation` output. The native input uses `base_twist_command@v0.2`; the RoboCasa input uses `normalized_axes_command@v0.2`. Command ports use `{owner:"isos",id:<data_type>,version:"1.0"}`. Their named Dispatcher ports inherit the complete input contract.
 
 | Native field | Type / unit | Meaning and validation |

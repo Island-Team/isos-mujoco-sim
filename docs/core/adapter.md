@@ -227,7 +227,7 @@ Partial proof example; EOS treats the overall outcome as unknown; IsOS still ter
 <a id="hardware-service-runtime-control"></a>
 ### Hardware service runtime control
 
-The `0.2.8` adapter boundary uses the standard hardware `command`, `mode`, `observation`, and camera `frame` ports. Its private `command_result` acknowledgment is reserved for the owner and never becomes a graph output. The adapter rejects missing, unknown, or invalid standard payload fields before calling the service, then maps the accepted payload to device-specific wire fields. Exact package pins through `0.2.7` retain their older `state` output and tolerant extraction of private payload fields. The service still deduplicates by device, mode, and effective values; none of these paths bypasses EOS Dispatcher admission.
+The `0.2.8` adapter boundary uses the standard hardware `command`, `mode`, `observation`, and camera `frame` ports. Its private `command_result` acknowledgment is reserved for the owner and never becomes a graph output. The adapter forwards correlated service replies for both success and failure, preserving the service error code and message. A transport failure or uncorrelated response fails the callback. The adapter rejects missing, unknown, or invalid standard payload fields before calling the service, then maps the accepted payload to device-specific wire fields. Exact package pins through `0.2.7` retain their older `state` output and tolerant extraction of private payload fields. The service still deduplicates by device, mode, and effective values; none of these paths bypasses EOS Dispatcher admission.
 
 The native preset exposes `cam-0`, `base-0`, `arm-0`, and `gripper-0`. Its strict socket supports JPEG capture, SI base state/twist, six-joint state/position, gripper opening/close, generation-fenced commands, and whole-robot stop proof with separate base, arm, and gripper outcomes. The gripper observation has a named `opening` channel in percent. The scene is `pick-place` or `navigation`; the package's verified scene resource supplies the path.
 
@@ -239,8 +239,11 @@ The read-only private `manifest` operation returns actual robot/controller/part 
 
 For normalized RoboCasa movement, the `0.2.8` plugin forwards `lease_ms` as an optional private command field. When present, it is a nonboolean integer in 1–1000 ms and must cover one actual Gym control timestep, obtained from the selected environment in simulation time. A shorter lease or unavailable timestep rejects before queuing control or stepping physics. The lease is included in the deduplication fingerprint, so changing it under the same command ID conflicts. One accepted command advances exactly one timestep, within that simulation-time lease; it does not promise a wall-clock watchdog. Legacy requests without this field retain their existing behavior.
 
+RoboCasa actuator replies carry the command ID and report acceptance and status for every device. Validation failures return an error on the original request. If stepping fails after control is queued, the worker retains the uncertain result for that command ID and refuses new movement.
+
 <a id="virtual-camera-control"></a>
 ## Virtual camera control
+
 
 The unpublished 0.2.8 candidate advertises `virtual-camera-control-v1` in device-specific `health` only for native `cam-0` and RoboCasa `robocasa/camera/free`. The graph explicitly connects the IsOS camera control node through EOS camera-control ingress to the package camera `control` input. EOS resolves the exact applied camera service endpoint and owns browser session admission, exclusive control, sequence fencing and release. The dedicated camera service owner handles the declared event input; it is not passed to actuator Dispatcher or the generic native-plugin callback. This private route changes only spectator rendering; it does not admit robot commands or advance physics. Agent cameras never advertise the feature.
 

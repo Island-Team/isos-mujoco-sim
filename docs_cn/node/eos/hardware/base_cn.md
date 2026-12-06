@@ -8,6 +8,8 @@
 <a id="端口与数值"></a>
 ### 端口与数值
 
+RoboCasa 适配器另提供使用 `base_twist_hold_command@v0.2` 的 `twist` 输入。命令坐标系为 `base_link`，位姿观测仍使用世界坐标系。已验证的 PandaOmron 控制器允许平面速度模长不超过 1 m/s，偏航角速度绝对值不超过 1.5 rad/s。工作进程在租约内跨步保持目标。省略租约时使用硬件默认的 1000 ms，并受所选运动限制约束。后续速度命令替换目标，零速度、租约到期或 Stop 清除目标。归一化底盘命令清除保持的速度目标，并执行一步。
+
 两个节点都有可选的进程内 `command` 输入及 `observation` 输出。原生输入使用 `base_twist_command@v0.2`，RoboCasa 输入使用 `normalized_axes_command@v0.2`。命令端口采用 `{owner:"isos",id:<data_type>,version:"1.0"}`，Dispatcher 的具名端口继承完整输入契约。
 
 | 原生字段 | 类型／单位 | 含义与验证 |

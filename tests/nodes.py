@@ -258,6 +258,8 @@ class NodeContributionTests(unittest.TestCase):
                          {"owner": "isos", "id": port["data_type"], "version": "1.0"})
       self.assertEqual([port["name"] for port in definition["outputs"]],
                        ["frame"] if definition["kind"] == "camera" else
+                       ["observation", "end_effector_pose", "receipt"]
+                       if definition["id"] == "eos.hardware.manipulator.device@v0.2" else
                        ["observation", "receipt"])
       if definition["kind"] == "camera":
         self.assertEqual(definition["interaction_roles"], ["publisher", "subscriber"])

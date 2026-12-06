@@ -48,7 +48,7 @@ if [[ ! -f "$sim_file" && ! -f "$viewer_file" ]]; then
 fi
 terminate_managed "$viewer_file" || true
 if terminate_managed "$sim_file"; then
-  rm -f -- "$run_dir/simulator.sock" "$run_dir/benchmark.sock"
+  rm -f -- "$run_dir/simulator.sock" "$run_dir/benchmark.sock" "$run_dir/dev.port"
   echo "Stopped managed processes in $run_dir"
 else
   clear_stale_for_stop || exit 1

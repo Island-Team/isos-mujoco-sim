@@ -184,11 +184,19 @@ def full_hardware_contributions(version: str) -> dict:
      "base_velocity", [live_port("command", "base_twist_command@v0.2", "command")],
      [live_port(observation, "base_state@v0.2", "observation")]),
     ("eos.hardware.manipulator.device@v0.2", "manipulator", "manipulator",
-     ["joint_positions"], "manipulator_joint_position",
-     [live_port("command", "joint_position_command@v0.2", "command")],
-     [live_port(observation, "joint_state@v0.2", "observation")]),
-    ("eos.hardware.base.normalized_axes@v0.2", "base", "base", ["normalized_axes"],
-     "base_normalized_axes", [live_port("command", "normalized_axes_command@v0.2", "command")],
+     ["joint_positions"] + (["end_effector_pose"] if standard_hardware(version) else []),
+     "manipulator_joint_and_pose" if standard_hardware(version) else "manipulator_joint_position",
+     [live_port("command", "joint_position_command@v0.2", "command")] +
+     ([live_port("pose", "end_effector_pose_command@v0.1", "command")]
+      if standard_hardware(version) else []),
+     [live_port(observation, "joint_state@v0.2", "observation")] +
+     ([live_port("end_effector_pose", "pose_state@v0.2", "observation")]
+      if standard_hardware(version) else [])),
+    ("eos.hardware.base.normalized_axes@v0.2", "base", "base",
+     ["normalized_axes"] + (["body_velocity"] if standard_hardware(version) else []),
+     "mujoco_base_normalized_and_twist" if standard_hardware(version) else "base_normalized_axes",
+     [live_port("command", "normalized_axes_command@v0.2", "command")] +
+     ([live_port("twist", "base_twist_hold_command@v0.2", "command")] if standard_hardware(version) else []),
      [live_port(observation, "pose_state@v0.2", "observation")]),
     ("eos.hardware.manipulator.normalized_cartesian@v0.2", "manipulator", "manipulator",
      ["normalized_cartesian"], "manipulator_normalized_cartesian",
@@ -297,7 +305,12 @@ def full_hardware_contributions(version: str) -> dict:
       }[mode]
       if standard_hardware(version) and mode == "joint_positions":
         limits.pop("max_joint_speed_rad_s")
-      item["movement"] = {"modes": [mode], "limits": limits}
+      modes = [mode]
+      if standard_hardware(version) and service == "native" and kind == "manipulator":
+        modes.append("end_effector_pose")
+        limits["max_end_effector_translation_m"] = 2.0
+        item["capabilities"] = [*item["capabilities"], "end_effector_pose"]
+      item["movement"] = {"modes": modes, "limits": limits}
     return item
 
   def preset(name: str, devices: tuple) -> dict:
@@ -316,7 +329,10 @@ def full_hardware_contributions(version: str) -> dict:
   return {
     "processes": [],
     "node_types": definitions,
-    "safety_adapters": [],
+    "safety_adapters": [{
+      "id": "mujoco_base_normalized_and_twist", "kind": "base",
+      "movement_modes": ["normalized_axes", "body_velocity"], "supports_stop": True,
+    }] if standard_hardware(version) else [],
     "adapter_families": [{
       "id": "mujoco-v2", "device_kinds": ["camera", "base", "manipulator", "gripper", "torso"],
       "transport": "unix_socket",

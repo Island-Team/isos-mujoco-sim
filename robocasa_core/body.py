@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
+import time
 import hashlib
 import json
 from typing import Any, Mapping
@@ -42,6 +43,7 @@ class BodyHardware:
     self._controller = self._robot.composite_controller
     self._parts: dict[str, Part] = {}
     self._pending: dict[str, np.ndarray] = {}
+    self._base_twist: tuple[str, np.ndarray, float] | None = None
     self._latched: dict[str, np.ndarray] = {}
     self._observation: dict[str, Any] | None = None
     self._camera_pose: dict[str, Any] | None = None
@@ -193,12 +195,21 @@ class BodyHardware:
     return value
 
   def manifest(self) -> dict[str, Any]:
-    return {"robot": type(self._robot.robot_model).__name__, "parts": [
-      {"id": part.node.id, "role": part.node.group,
-       "can_control": bool(part.node.commands),
-       "can_observe": bool(part.keys) and all(f"{part.node.id}:{key}" in (self._observation or {}) for key in part.keys),
-       "observation_fields": [key for key in part.keys if f"{part.node.id}:{key}" in (self._observation or {})],
-       **part.metadata} for part in self._parts.values()], "warnings": self.warnings[:64]}
+    parts = []
+    for part in self._parts.values():
+      fields = [
+        key for key in part.keys
+        if self._observation is not None
+        and (part.node.group == "camera" or f"{part.node.id}:{key}" in self._observation)
+      ]
+      parts.append({
+        "id": part.node.id, "role": part.node.group,
+        "can_control": bool(part.node.commands),
+        "can_observe": bool(part.keys) and len(fields) == len(part.keys),
+        "observation_fields": fields, **part.metadata,
+      })
+    return {"robot": type(self._robot.robot_model).__name__, "parts": parts,
+            "warnings": self.warnings[:64]}
 
   def manifest_digest(self) -> str:
     encoded = json.dumps(self.manifest(), sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
@@ -214,6 +225,7 @@ class BodyHardware:
     self._faulted = True
     self._observation = None
     self._pending.clear()
+    self._base_twist = None
     self._latched.clear()
     self._mode = -1.0
     self._env.rng = np.random.default_rng(seed)
@@ -244,19 +256,55 @@ class BodyHardware:
       action = _vector(payload["motion"], (part.end - part.start,), "motion")
     else:
       raise HardwareError("unsupported control fields")
+    if part.node.group == "base":
+      self._base_twist = None
     self._pending[device_id] = action
 
-  def _filter(self, raw: Mapping[str, Any]) -> dict[str, Any]:
+  def base_twist(self, device_id: str, velocity: Any, lease_ms: int | None = None,
+                 *, max_hold_ms: int = 1000) -> None:
+    self._ready()
+    part = self._parts.get(device_id)
+    if part is None or part.node.group != "base":
+      raise HardwareError("base twist requires a discovered mobile base")
+    controller = self._controller.part_controllers[part.controller_name]
+    # The qualified planar controller rotates its input before actuator scaling.
+    # Equal planar scales preserve that rotation in SI units.
+    scale = np.array([1.0, 1.0, 1.5])
+    if not (np.array_equal(controller.actuator_min, -scale)
+            and np.array_equal(controller.actuator_max, scale)):
+      raise HardwareError("base controller has no qualified SI velocity mapping")
+    if (not isinstance(velocity, list) or len(velocity) != 3
+        or any(type(value) not in (int, float) or not math.isfinite(value) for value in velocity)
+        or math.hypot(*velocity[:2]) > scale[0] or abs(velocity[2]) > scale[2]):
+      raise HardwareError("invalid base twist")
+    if type(max_hold_ms) is not int or not 1 <= max_hold_ms <= 1000:
+      raise HardwareError("invalid base twist hold limit")
+    if lease_ms is None:
+      lease_ms = max_hold_ms
+    if type(lease_ms) is not int or not self.command_step_ms <= lease_ms <= max_hold_ms:
+      raise HardwareError("base twist lease must cover one control step")
+    action = np.asarray(velocity) / scale
+    self._pending.pop(device_id, None)
+    self._base_twist = (device_id, action, time.monotonic() + lease_ms / 1000) if action.any() else None
+
+  def _camera_frame(self, part: Part) -> np.ndarray:
+    width, height = self._camera_sizes[part.node.id]
+    if part.metadata.get("view_role") == "spectator":
+      value = self._render_spectator(width, height)
+    else:
+      value = self._env.sim.render(width=width, height=height, camera_name=part.metadata["frame"])
+    value = np.asarray(value)
+    if value.ndim != 3 or value.shape[-1] != 3 or value.dtype != np.uint8:
+      raise HardwareError("invalid RGB observation")
+    return value[::-1].copy()
+
+  def _filter(self, raw: Mapping[str, Any], *, capture_cameras: bool = True) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for part in self._parts.values():
       if part.node.group == "camera":
-        width, height = self._camera_sizes[part.node.id]
-        camera = part.metadata["frame"]
-        raw = dict(raw)
-        if part.metadata.get("view_role") == "spectator":
-          raw[f"{camera}_image"] = self._render_spectator(width, height)
-        else:
-          raw[f"{camera}_image"] = self._env.sim.render(width=width, height=height, camera_name=camera)
+        if capture_cameras:
+          result[f"{part.node.id}:{next(iter(part.keys))}"] = self._camera_frame(part)
+        continue
       for field, key in tuple(part.keys.items()):
         if key in ("@eef_position", "@eef_quat"):
           from robosuite.utils.transform_utils import mat2quat
@@ -279,11 +327,7 @@ class BodyHardware:
             self.warnings.append(warning)
           continue
         value = np.asarray(raw[key])
-        if part.node.group == "camera":
-          if value.ndim != 3 or value.shape[-1] != 3 or value.dtype != np.uint8:
-            raise HardwareError("invalid RGB observation")
-          value = value[::-1].copy()
-        elif not np.issubdtype(value.dtype, np.number) or not np.all(np.isfinite(value)):
+        if not np.issubdtype(value.dtype, np.number) or not np.all(np.isfinite(value)):
           raise HardwareError("invalid proprioception")
         result[f"{part.node.id}:{field}"] = value.copy()
     return result
@@ -364,6 +408,11 @@ class BodyHardware:
     part = self._parts.get(device_id)
     if part is None:
       raise HardwareError("unknown status device")
+    if part.node.group == "camera":
+      field = next(iter(part.keys))
+      key = f"{device_id}:{field}"
+      if key not in self._observation:
+        self._observation[key] = self._camera_frame(part)
     values = {field: self._observation[f"{device_id}:{field}"].copy()
               for field in part.keys if f"{device_id}:{field}" in self._observation}
     if not values:
@@ -383,6 +432,14 @@ class BodyHardware:
             for name, value, kind in zip(names, positions, kinds)]
 
   def step(self) -> Mapping[str, Any]:
+    self._advance(capture_cameras=True)
+    return self.observe()
+
+  def advance(self) -> None:
+    """Advance managed physics and sample joints without rendering cameras."""
+    self._advance(capture_cameras=False)
+
+  def _advance(self, *, capture_cameras: bool) -> None:
     self._ready()
     action = np.zeros(self._controller.action_limits[0].shape, dtype=np.float64)
     for name, controller in self._controller.part_controllers.items():
@@ -411,6 +468,12 @@ class BodyHardware:
         if not np.allclose(zero, 0, rtol=0, atol=1e-12):
           raise HardwareError("controller zero input is not a neutral action")
     pending, self._pending = self._pending, {}
+    if self._base_twist is not None:
+      device_id, action_value, expires = self._base_twist
+      if time.monotonic() < expires:
+        pending[device_id] = action_value
+      else:
+        self._base_twist = None
     for identity, part in self._parts.items():
       if not part.node.commands:
         continue
@@ -421,24 +484,24 @@ class BodyHardware:
       action[-1] = self._mode
     try:
       raw, _, done, _ = self._env.step(action)
-      self._observation = self._filter(raw)
+      self._observation = self._filter(raw, capture_cameras=capture_cameras)
       self._record_measurement_time()
       self._done = bool(done)
     except Exception:
       self._faulted = True
       self._observation = None
       raise
-    return self.observe()
 
   def stop_motion(self) -> bool:
     self._ready()
     self._pending.clear()
+    self._base_twist = None
     self._mode = -1.0
     # Prove actual commanded joints settled, including control-only torso joints.
     prior = np.asarray(self._env.sim.data.qpos)[self._controlled_qpos].copy()
     stable = 0
     for _ in range(24):
-      self.step()
+      self.advance()
       current = np.asarray(self._env.sim.data.qpos)[self._controlled_qpos].copy()
       stable = stable + 1 if np.allclose(current, prior, rtol=0, atol=1e-4) else 0
       if stable >= 2:
@@ -451,4 +514,5 @@ class BodyHardware:
       self._env.close()
       self._closed = True
       self._pending.clear()
+      self._base_twist = None
       self._observation = None

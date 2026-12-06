@@ -18,6 +18,8 @@
 
 namespace eos_mujoco {
 namespace {
+constexpr double kEndPositionToleranceM = 0.02;
+constexpr double kEndOrientationToleranceRad = 0.08;
 constexpr double kPi = 3.141592653589793;
 constexpr std::array<const char*, 6> kJoints = {"shoulder_pan_joint", "shoulder_lift_joint",
                                                 "elbow_joint",        "wrist_1_joint",
@@ -380,6 +382,22 @@ void SimEngine::StepLocked(int steps) {
     }
   }
 }
+void SimEngine::RunClock(std::stop_token shutdown, const std::atomic_bool& stop,
+                         const std::atomic_bool& paused, std::mutex& clock_mutex) {
+  using namespace std::chrono_literals;
+  auto next = std::chrono::steady_clock::now();
+  while (!shutdown.stop_requested() && !stop.load()) {
+    {
+      std::lock_guard lock(clock_mutex);
+      if (!paused.load()) Step(1);
+    }
+    next += 2ms;
+    const auto now = std::chrono::steady_clock::now();
+    if (next < now - 20ms) next = now;
+    std::this_thread::sleep_until(next);
+  }
+}
+
 void SimEngine::Step(int steps) {
   std::lock_guard lock(mutex_);
   StepLocked(std::clamp(steps, 0, 100000));
@@ -510,6 +528,8 @@ Score SimEngine::GetScore() const {
   s.elapsed_s = data_->time;
   return s;
 }
+const std::array<const char*, 6>& SimEngine::ArmJointNames() { return kJoints; }
+
 CommandResult SimEngine::Execute(const Command& c,
                                  std::optional<std::uint64_t> expected_stop_epoch) {
   std::unique_lock lock(mutex_);
@@ -650,6 +670,9 @@ CommandResult SimEngine::ExecuteLocked(const Command& c,
   } motion_guard{active_motion_};
   std::array<double, 6> target{};
   bool arm = false;
+  std::array<double, 3> end_position_world{};
+  std::array<mjtNum, 4> end_orientation_world{};
+  int arm_base_body = -1;
   double timeout = 0;
   if (c.type == Command::Type::ArmMoveJ) {
     for (int i = 0; i < 6; ++i) {
@@ -661,23 +684,37 @@ CommandResult SimEngine::ExecuteLocked(const Command& c,
     }
     arm = true;
     timeout = 8;
-  } else if (c.type == Command::Type::ArmMoveL) {
+  } else if (c.type == Command::Type::ArmMoveL || c.type == Command::Type::ArmMovePose) {
+    const bool legacy_pose = c.type == Command::Type::ArmMoveL;
     for (double v : c.values)
       if (!Finite(v)) return {false, "invalid_pose"};
     mjtNum desired_local[] = {c.values[6], c.values[3], c.values[4], c.values[5]};
-    double norm = mju_norm(desired_local, 4);
-    if (norm < 0.99 || norm > 1.01) return {false, "invalid_pose"};
-    int mobile = Id(model_, mjOBJ_BODY, "mobile_base");
-    const mjtNum* bp = data_->xpos + 3 * mobile;
-    double yaw = data_->qpos[model_->jnt_qposadr[base_joint_ids_[2]]];
-    double world_p[3] = {bp[0] + std::cos(yaw) * c.values[0] - std::sin(yaw) * c.values[1],
-                         bp[1] + std::sin(yaw) * c.values[0] + std::cos(yaw) * c.values[1],
-                         bp[2] + c.values[2]};
-    mjtNum base_q[4], desired[4];
-    mju_mat2Quat(base_q, data_->xmat + 9 * mobile);
-    mju_mulQuat(desired, base_q, desired_local);
+    const double norm = mju_norm(desired_local, 4);
+    const double norm_tolerance = legacy_pose ? 0.01 : 0.001;
+    if (std::abs(norm - 1.0) > norm_tolerance) return {false, "invalid_pose"};
+    if (!legacy_pose) mju_normalize4(desired_local);
+    const bool relative = !legacy_pose && c.relative_pose;
+    arm_base_body = Id(model_, mjOBJ_BODY, "mobile_base");
+    const mjtNum* origin = relative ? data_->site_xpos + 3 * ee_site_id_
+                                   : data_->xpos + 3 * arm_base_body;
+    const mjtNum* frame = relative ? data_->site_xmat + 9 * ee_site_id_
+                                  : data_->xmat + 9 * arm_base_body;
+    mjtNum frame_quat[4], world_p[3];
+    mju_mat2Quat(frame_quat, frame);
+    mju_mulQuat(end_orientation_world.data(), frame_quat, desired_local);
+    if (legacy_pose) {
+      const double yaw = data_->qpos[model_->jnt_qposadr[base_joint_ids_[2]]];
+      world_p[0] = origin[0] + std::cos(yaw) * c.values[0] - std::sin(yaw) * c.values[1];
+      world_p[1] = origin[1] + std::sin(yaw) * c.values[0] + std::cos(yaw) * c.values[1];
+      world_p[2] = origin[2] + c.values[2];
+    } else {
+      mju_rotVecQuat(world_p, c.values.data(), frame_quat);
+      mju_addTo3(world_p, origin);
+      std::copy_n(world_p, 3, end_position_world.begin());
+    }
     const double* p = world_p;
-    if (p[2] < 0.08 || p[2] > 1.5 || std::abs(p[0]) > 3 || std::abs(p[1]) > 3)
+    if (legacy_pose &&
+        (p[2] < 0.08 || p[2] > 1.5 || std::abs(p[0]) > 3 || std::abs(p[1]) > 3))
       return {false, "workspace"};
     mjData* work = mj_makeData(model_);
     if (!work) return {false, "internal"};
@@ -690,7 +727,13 @@ CommandResult SimEngine::ExecuteLocked(const Command& c,
       const mjtNum* current = work->site_xpos + 3 * ee_site_id_;
       mjtNum actual_q[4], rot_err[3];
       mju_mat2Quat(actual_q, work->site_xmat + 9 * ee_site_id_);
-      mju_subQuat(rot_err, desired, actual_q);
+      mju_subQuat(rot_err, end_orientation_world.data(), actual_q);
+      if (!legacy_pose) {
+        // MuJoCo's site Jacobian expresses angular velocity in world coordinates.
+        mjtNum world_error[3];
+        mju_rotVecQuat(world_error, rot_err, actual_q);
+        mju_copy3(rot_err, world_error);
+      }
       double err[6] = {p[0] - current[0], p[1] - current[1], p[2] - current[2],
                        rot_err[0],        rot_err[1],        rot_err[2]};
       double position_norm = std::hypot(err[0], std::hypot(err[1], err[2]));
@@ -706,8 +749,8 @@ CommandResult SimEngine::ExecuteLocked(const Command& c,
         for (int j = 0; j < 6; ++j) {
           int dof2 = model_->jnt_dofadr[joint_ids_[j]];
           for (int k = 0; k < 3; ++k) {
-            a[i][j] +=
-                jp[k * nv + dof] * jp[k * nv + dof2] + 0.5 * jr[k * nv + dof] * jr[k * nv + dof2];
+            a[i][j] += jp[k * nv + dof] * jp[k * nv + dof2] +
+                       0.5 * jr[k * nv + dof] * jr[k * nv + dof2];
           }
         }
         a[i][i] += 0.01;
@@ -732,7 +775,7 @@ CommandResult SimEngine::ExecuteLocked(const Command& c,
       }
     }
     bool collision = false;
-    if (solved) {
+    if (solved && legacy_pose) {
       mj_forward(model_, work);
       int mobile_body = Id(model_, mjOBJ_BODY, "mobile_base");
       for (int ci = 0; ci < work->ncon; ++ci) {
@@ -752,9 +795,9 @@ CommandResult SimEngine::ExecuteLocked(const Command& c,
           break;
         }
       }
-      if (!collision)
-        for (int i = 0; i < 6; ++i) target[i] = work->qpos[model_->jnt_qposadr[joint_ids_[i]]];
     }
+    if (solved && !collision)
+      for (int i = 0; i < 6; ++i) target[i] = work->qpos[model_->jnt_qposadr[joint_ids_[i]]];
     mj_deleteData(work);
     if (!solved) return {false, "unreachable"};
     if (collision) return {false, "collision"};
@@ -834,9 +877,32 @@ CommandResult SimEngine::ExecuteLocked(const Command& c,
       if (interruption_epoch_ != epoch) return {false, "interrupted"};
       StepLocked(10);
       bool done = true;
-      for (int i = 0; i < 6; ++i)
-        if (std::abs(data_->qpos[model_->jnt_qposadr[joint_ids_[i]]] - target[i]) > 0.035)
-          done = false;
+      if (c.type == Command::Type::ArmMovePose) {
+        const auto* site = data_->site_xpos + 3 * ee_site_id_;
+        auto target_position = end_position_world;
+        auto target_orientation = end_orientation_world;
+        if (!c.relative_pose) {
+          mjtNum base_quat[4];
+          mju_mat2Quat(base_quat, data_->xmat + 9 * arm_base_body);
+          mju_rotVecQuat(target_position.data(), c.values.data(), base_quat);
+          mju_addTo3(target_position.data(), data_->xpos + 3 * arm_base_body);
+          mjtNum local_quat[] = {c.values[6], c.values[3], c.values[4], c.values[5]};
+          mju_normalize4(local_quat);
+          mju_mulQuat(target_orientation.data(), base_quat, local_quat);
+        }
+        done = std::hypot(site[0] - target_position[0], site[1] - target_position[1],
+                          site[2] - target_position[2]) < kEndPositionToleranceM;
+        if (done) {
+          mjtNum measured[4], rotation_error[3];
+          mju_mat2Quat(measured, data_->site_xmat + 9 * ee_site_id_);
+          mju_subQuat(rotation_error, target_orientation.data(), measured);
+          done = mju_norm3(rotation_error) < kEndOrientationToleranceRad;
+        }
+      } else {
+        for (int i = 0; i < 6; ++i)
+          if (std::abs(data_->qpos[model_->jnt_qposadr[joint_ids_[i]]] - target[i]) > 0.035)
+            done = false;
+      }
       if (done) return {true, {}};
       lock.unlock();
       std::this_thread::sleep_for(std::chrono::microseconds(100));

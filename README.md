@@ -6,7 +6,7 @@ This package supplies native MuJoCo and RoboCasa hardware services. IsOS verifie
 
 ## Quick start
 
-Linux native builds need MuJoCo **3.3.1**, a C++20 compiler, CMake 3.22+, protobuf, gRPC, and libjpeg. RoboCasa preparation also needs Python 3.11, Git, `wget`, and `uv`. See [start](docs/start.md) for full prerequisites, Windows RoboCasa operation, and configuration precedence.
+Linux native builds need MuJoCo **3.3.1**, a C++20 compiler, CMake 3.22+, protobuf, gRPC, Boost headers, and libjpeg. RoboCasa preparation also needs Python 3.11, Git, `wget`, and `uv`. See [start](docs/start.md) for full prerequisites, Windows RoboCasa operation, and configuration precedence.
 
 ```sh
 cp .env.example .env

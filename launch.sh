@@ -17,7 +17,7 @@ Usage: ./launch.sh --list-benchmarks [--split target|pretrain|all] [--filter TEX
        ./launch.sh --list-scenes
        ./launch.sh --native [--scene pick-place|navigation|PATH]
                    [--gui|--no-gui] [--run-dir PATH] [--executable PATH]
-                   [--manual-step]
+                   [--manual-step] [--launch-mode dev] [--port PORT]
        ./launch.sh --show-config
        ./launch.sh --record-demo [FILE]
        ./launch.sh --replay-record FILE
@@ -163,14 +163,18 @@ run_dir=$SIM_RUN_DIR
 executable=$SIM_EXECUTABLE
 gui=$SIM_GUI
 manual_step=$SIM_MANUAL_STEP
+launch_mode=
+port=
 while (($#)); do
   case "$1" in
-    --scene|--run-dir|--executable)
+    --scene|--run-dir|--executable|--launch-mode|--port)
       if (($# < 2)); then usage >&2; exit 2; fi
       case "$1" in
         --scene) scene=$2 ;;
         --run-dir) run_dir=$2 ;;
         --executable) executable=$2 ;;
+        --launch-mode) launch_mode=$2 ;;
+        --port) port=$2 ;;
       esac
       shift 2 ;;
     --gui) gui=true; shift ;;
@@ -180,6 +184,12 @@ while (($#)); do
     *) usage >&2; exit 2 ;;
   esac
 done
+
+if [[ -n "$launch_mode" && "$launch_mode" != dev ]] ||
+   [[ -n "$port" && "$launch_mode" != dev ]]; then
+  echo "Use --launch-mode dev with dev options" >&2
+  exit 2
+fi
 
 case "$scene" in
   pick-place) scene=assets/scene.xml ;;
@@ -213,17 +223,24 @@ sim_pid_file="$run_dir/simulator.pid"
 viewer_pid_file="$run_dir/viewer.pid"
 socket="$run_dir/simulator.sock"
 benchmark_socket="$run_dir/benchmark.sock"
+endpoint_file="$run_dir/dev.port"
 if managed_pid "$sim_pid_file" >/dev/null || managed_pid "$viewer_pid_file" >/dev/null; then
   echo "A managed process is already running in $run_dir; use ./kill.sh first" >&2
   exit 1
 fi
-rm -f -- "$sim_pid_file" "$viewer_pid_file"
+rm -f -- "$sim_pid_file" "$viewer_pid_file" "$endpoint_file"
 clear_stale_sockets "$socket" "$benchmark_socket" || exit 1
 
 sim_log=$(new_dev_log native)
 viewer_log="${sim_log%.log}-viewer.log"
 
-command=("$executable" --socket "$socket" --benchmark-socket "$benchmark_socket" --scene "$scene")
+command=("$executable" --scene "$scene")
+if [[ "$launch_mode" == dev ]]; then
+  command+=(--launch-mode dev --endpoint-file "$endpoint_file")
+  if [[ -n "$port" ]]; then command+=(--port "$port"); fi
+else
+  command+=(--socket "$socket" --benchmark-socket "$benchmark_socket")
+fi
 if [[ "$manual_step" == true ]]; then command+=(--manual-step); fi
 nohup "${command[@]}" >"$sim_log" 2>&1 </dev/null 9>&- &
 sim_pid=$!
@@ -236,17 +253,21 @@ startup_failed() {
   echo "$1; see $sim_log" >&2
   terminate_managed "$viewer_pid_file" || true
   terminate_managed "$sim_pid_file" || true
-  rm -f -- "$socket" "$benchmark_socket"
+  rm -f -- "$socket" "$benchmark_socket" "$endpoint_file"
   exit 1
 }
 
 ready=false
 for ((attempt = 0; attempt < 100; ++attempt)); do
-  if [[ -S "$socket" && -S "$benchmark_socket" ]]; then ready=true; break; fi
+  if [[ "$launch_mode" == dev ]]; then
+    if [[ -s "$endpoint_file" ]]; then ready=true; break; fi
+  elif [[ -S "$socket" && -S "$benchmark_socket" ]]; then
+    ready=true; break
+  fi
   if ! managed_pid "$sim_pid_file" >/dev/null; then break; fi
   sleep 0.1
 done
-[[ "$ready" == true ]] || startup_failed "Simulator did not open both sockets"
+[[ "$ready" == true ]] || startup_failed "Simulator did not publish its endpoint"
 
 if [[ "$gui" == true ]]; then
   nohup "$launcher_root/tools/view.sh" --scene "$scene" >"$viewer_log" 2>&1 </dev/null 9>&- &
@@ -258,8 +279,14 @@ fi
 
 echo "Simulator started (PID $sim_pid)"
 echo "Scene: $scene"
-echo "EOS socket: $socket"
-echo "Benchmark socket: $benchmark_socket"
+if [[ "$launch_mode" == dev ]]; then
+  read -r selected_port < "$endpoint_file"
+  echo "HTTP: http://127.0.0.1:$selected_port"
+  echo "WebSocket: ws://127.0.0.1:$selected_port/v1/ws"
+else
+  echo "EOS socket: $socket"
+  echo "Benchmark socket: $benchmark_socket"
+fi
 echo "Log: $sim_log"
 if [[ "$gui" == true ]]; then
   echo "Independent viewer started (PID $viewer_pid); log: $viewer_log"

@@ -130,7 +130,8 @@ void encode(std::array<unsigned char, 8>* header, std::uint32_t size) {
   for (int i = 0; i < 4; ++i) (*header)[i] = static_cast<unsigned char>(size >> (i * 8));
 }
 bool exchange(isos_node_handle* node, const char* op, Struct* response,
-              std::vector<unsigned char>* payload, const Struct* extra = nullptr) {
+              std::vector<unsigned char>* payload, const Struct* extra = nullptr,
+              bool forward_command_error = false) {
   if (node->socket.empty() || node->socket.size() >= sizeof(sockaddr_un::sun_path)) return false;
   Struct request;
   set(&request, "version", "2.0.0");
@@ -187,7 +188,8 @@ bool exchange(isos_node_handle* node, const char* op, Struct* response,
   ::close(fd);
   if (!ok || !google::protobuf::util::JsonStringToMessage(metadata, response).ok()) return false;
   auto* success = field(*response, "ok");
-  return success && success->kind_case() == Value::kBoolValue && success->bool_value() &&
+  return success && success->kind_case() == Value::kBoolValue &&
+         (success->bool_value() || forward_command_error) &&
          string_field(*response, "id") == string_field(request, "id");
 }
 bool strict_health_impl(isos_node_handle* node) {
@@ -332,7 +334,8 @@ int32_t input_impl(isos_node_handle* node, const std::uint8_t* bytes, std::size_
       return -1;
     set(sample, "clock", measurement_clock);
     set(sample, "frame_id",
-        !string_field(node->profile, "frame_id").empty() ? string_field(node->profile, "frame_id")
+        node->kind == "base" ? "world"
+        : !string_field(node->profile, "frame_id").empty() ? string_field(node->profile, "frame_id")
         : node->kind == "base"                           ? "world"
         : node->kind == "manipulator"                    ? "robot_base"
                                                          : node->device);
@@ -530,14 +533,33 @@ int32_t input_impl(isos_node_handle* node, const std::uint8_t* bytes, std::size_
       *(*data->mutable_fields())["velocity_rad_s"].mutable_list_value() = velocities->list_value();
     }
   }
-  std::string json;
-  if (!google::protobuf::util::MessageToJsonString(envelope, &json).ok() ||
-      json.size() > node->max_output_bytes)
-    return -1;
-  const auto emitted = node->host->emit(
-      node->host->context, reinterpret_cast<const std::uint8_t*>(json.data()), json.size());
-  if (emitted == 0 && node->kind == "camera") ++node->frame_sequence;
-  return emitted;
+  const auto emit = [&](const Struct& output) {
+    std::string json;
+    if (!google::protobuf::util::MessageToJsonString(output, &json).ok() ||
+        json.size() > node->max_output_bytes)
+      return int32_t{-1};
+    return node->host->emit(node->host->context,
+                            reinterpret_cast<const std::uint8_t*>(json.data()), json.size());
+  };
+  const auto emitted = emit(envelope);
+  if (emitted != 0) return emitted;
+  if (node->kind == "camera") ++node->frame_sequence;
+  if (node->kind == "manipulator" && !node->legacy_contract) {
+    const auto* position = field(reply, "end_position_m");
+    const auto* orientation = field(reply, "end_orientation_xyzw");
+    if (position && orientation && position->kind_case() == Value::kListValue &&
+        orientation->kind_case() == Value::kListValue &&
+        position->list_value().values_size() == 3 && orientation->list_value().values_size() == 4) {
+      Struct pose;
+      set(&pose, "port", "end_effector_pose");
+      auto* fields = (*pose.mutable_fields())["payload"].mutable_struct_value()->mutable_fields();
+      *(*fields)["sample"].mutable_struct_value() = *sample;
+      (*fields)["position_m"] = *position;
+      (*fields)["orientation_xyzw"] = *orientation;
+      return emit(pose);
+    }
+  }
+  return 0;
 }
 int32_t stop_impl(isos_node_handle* node) {
   if (!node) return -1;
@@ -659,7 +681,8 @@ bool number(const Struct& object, const char* name, double* result) {
   *result = value->number_value();
   return true;
 }
-bool standard_command(isos_node_handle* node, const Struct& payload, bool mode, Struct* request) {
+bool standard_command(isos_node_handle* node, const Struct& payload, bool mode, bool twist,
+                      Struct* request) {
   const bool robocasa = node->service_instance == "robocasa";
   if (mode) {
     const auto value = string_field(payload, "mode");
@@ -686,7 +709,7 @@ bool standard_command(isos_node_handle* node, const Struct& payload, bool mode, 
     return number(payload, "lease_ms", &lease) && lease >= 1 && lease <= 1000 &&
            std::floor(lease) == lease && bounded("max_velocity_lease_ms", lease);
   };
-  if (robocasa) {
+  if (robocasa && !twist) {
     if (!exact_fields(payload, {"axes", "lease_ms"}) || !lease_valid()) return false;
     (*request->mutable_fields())["lease_ms"] = *field(payload, "lease_ms");
     const auto* axes = object_field(payload, "axes");
@@ -713,8 +736,11 @@ bool standard_command(isos_node_handle* node, const Struct& payload, bool mode, 
     return true;
   }
   if (node->kind == "base") {
-    if (!exact_fields(payload, {"frame_id", "vx_m_s", "vy_m_s", "yaw_rate_rad_s", "lease_ms"}) ||
-        !lease_valid() || string_field(payload, "frame_id").empty() ||
+    const auto* lease = field(payload, "lease_ms");
+    if ((lease ? !exact_fields(payload, {"frame_id", "vx_m_s", "vy_m_s", "yaw_rate_rad_s", "lease_ms"}) ||
+                     !lease_valid()
+               : !twist || !exact_fields(payload, {"frame_id", "vx_m_s", "vy_m_s", "yaw_rate_rad_s"})) ||
+        string_field(payload, "frame_id").empty() ||
         string_field(payload, "frame_id") != string_field(node->profile, "frame_id"))
       return false;
     double x, y, yaw;
@@ -722,10 +748,25 @@ bool standard_command(isos_node_handle* node, const Struct& payload, bool mode, 
         !number(payload, "yaw_rate_rad_s", &yaw) || !bounded("max_linear_m_s", std::hypot(x, y)) ||
         !bounded("max_angular_rad_s", yaw))
       return false;
+    if (twist) {
+      auto* values = (*request->mutable_fields())["values"].mutable_list_value();
+      for (double value : {x, y, yaw}) values->add_values()->set_number_value(value);
+      set(request, "control_mode", "twist");
+      if (lease) {
+        (*request->mutable_fields())["lease_ms"] = *lease;
+      } else {
+        double max_hold;
+        if (!number(*limits, "max_velocity_lease_ms", &max_hold) ||
+            max_hold < 1 || std::floor(max_hold) != max_hold)
+          return false;
+        set(request, "max_hold_ms", std::min(1000.0, max_hold));
+      }
+      return true;
+    }
     set(request, "linear_x_m_s", x);
     set(request, "linear_y_m_s", y);
     set(request, "angular_z_rad_s", yaw);
-    (*request->mutable_fields())["valid_for_ms"] = *field(payload, "lease_ms");
+    (*request->mutable_fields())["valid_for_ms"] = *lease;
     return true;
   }
   if (node->kind == "manipulator") {
@@ -783,9 +824,18 @@ int32_t command_v2(isos_node_v2_handle* handle, const std::uint8_t* bytes,
     const auto port = string_field(admitted, "port");
     const bool mode_command =
         node->service_instance == "robocasa" && node->kind == "manipulator" && port == "mode";
-    if (!port.empty() && port != "command" && !mode_command) return -1;
-    if (!node->legacy_contract) {
-      if (!standard_command(node, *payload, mode_command, &request)) return -1;
+    const bool pose_command = node->service_instance != "robocasa" &&
+                              node->kind == "manipulator" && port == "pose" &&
+                              !node->legacy_contract;
+    const bool twist_command = node->service_instance == "robocasa" && node->kind == "base" &&
+                               port == "twist" && !node->legacy_contract;
+    if (!port.empty() && port != "command" && !mode_command && !pose_command && !twist_command)
+      return -1;
+    if (pose_command) {
+      operation = "manipulator_pose";
+      *(*request.mutable_fields())["payload"].mutable_struct_value() = *payload;
+    } else if (!node->legacy_contract) {
+      if (!standard_command(node, *payload, mode_command, twist_command, &request)) return -1;
     } else if (node->service_instance == "robocasa") {
       if (mode_command) {
         const auto* mode = field(*payload, "mode");
@@ -842,7 +892,8 @@ int32_t command_v2(isos_node_v2_handle* handle, const std::uint8_t* bytes,
     set(&request, "stop_epoch", epoch);
     Struct reply;
     std::vector<unsigned char> binary;
-    if (!exchange(node, operation, &reply, &binary, &request) || !binary.empty()) return -1;
+    if (!exchange(node, operation, &reply, &binary, &request, true) || !binary.empty())
+      return -1;
     Struct output;
     set(&output, "port", "command_result");
     *(*output.mutable_fields())["payload"].mutable_struct_value() = reply;
