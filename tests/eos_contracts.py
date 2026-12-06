@@ -30,7 +30,7 @@ def write_json(path, value):
     path.write_text(json.dumps(value, indent=2) + "\n")
 
 
-def graph_for(preset, definitions, mode=False):
+def graph_for(preset, definitions, command_port=None):
     groups, parts = {}, []
     for selected in preset["nodes"]:
         node = copy.deepcopy(selected["profile"])
@@ -40,7 +40,7 @@ def graph_for(preset, definitions, mode=False):
                   if port["data_class"] == "command"]
         if not inputs:
             continue
-        command = next((port for port in inputs if mode and port["name"] == "mode"), inputs[0])
+        command = next((port for port in inputs if port["name"] == command_port), inputs[0])
         port_name = node["id"]
         parts.append({"port": port_name, "hardware_node": f"eos/hardware/{group}/{node['id']}",
                       "hardware_input": command["name"]})
@@ -109,9 +109,9 @@ def main():
 
         count = 0
         for preset in current["node_sets"]:
-            for mode in ([False, True] if preset["id"] == "robocasa" else [False]):
-                name = preset["id"] + ("-mode" if mode else "")
-                graph = graph_for(preset, definitions, mode)
+            for port in (None, "mode" if preset["id"] == "robocasa" else "pose"):
+                name = preset["id"] + (f"-{port}" if port else "")
+                graph = graph_for(preset, definitions, port)
                 path = output / f"{name}.json"
                 write_json(path, graph)
                 invoke(name, ["validate", "--file", str(path)])
@@ -155,6 +155,9 @@ def main():
                                     "position": [1, 2, 3], "yaw_deg": 45, "pitch_deg": -20},
             "base_twist_command@v0.2": {"frame_id": "base_link", "vx_m_s": .1, "vy_m_s": 0,
                                         "yaw_rate_rad_s": 0, "lease_ms": 100},
+            "end_effector_pose_command@v0.1": {
+                "reference": "absolute", "frame_id": "robot_base", "position_m": [0, 0, .4],
+                "orientation_quat_xyzw": [0, 0, 0, 1]},
             "joint_position_command@v0.2": {"joint_names": ["joint"], "position_rad": [.1]},
             "normalized_axes_command@v0.2": {"axes": {"lift": .2}, "lease_ms": 100},
             "control_mode_command@v0.2": {"mode": "delta"},
@@ -170,6 +173,12 @@ def main():
             validator = jsonschema.validators.validator_for(datatypes[datatype]["schema"])(datatypes[datatype]["schema"])
             validator.validate(payload)
             assert not validator.is_valid({**payload, "legacy_extra": True}), datatype
+            if datatype == "end_effector_pose_command@v0.1":
+                relative = {key: value for key, value in payload.items() if key != "frame_id"}
+                assert not validator.is_valid(relative)
+                relative["reference"] = "relative"
+                validator.validate(relative)
+                assert not validator.is_valid({**relative, "frame_id": "robot_base"})
         camera_schema = datatypes["camera_control@v0.1"]["schema"]
         camera_validator = jsonschema.validators.validator_for(camera_schema)(camera_schema)
         camera_payload = payloads["camera_control@v0.1"]

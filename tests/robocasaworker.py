@@ -3,6 +3,7 @@
 
 import sys
 import json
+import os
 import socket
 import struct
 import threading
@@ -15,10 +16,24 @@ from types import ModuleType
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from robocasa_worker import reset_seed, Service, camera_dimension, camera_sizes_from_environment, create_hardware, response, serve  # noqa: E402
+from robocasa_worker import configure_managed_renderer, reset_seed, Service, camera_dimension, camera_sizes_from_environment, create_hardware, response, serve  # noqa: E402
 
 
 class ResetSeedTests(unittest.TestCase):
+    def test_managed_renderer_is_explicit(self):
+        with patch.dict(os.environ, {"DISPLAY": ":test", "MUJOCO_GL": "egl"}, clear=True):
+            configure_managed_renderer("glx-software")
+            self.assertEqual(os.environ["MUJOCO_GL"], "glx")
+            self.assertEqual(os.environ["LIBGL_ALWAYS_SOFTWARE"], "1")
+            self.assertEqual(os.environ["__GLX_VENDOR_LIBRARY_NAME"], "mesa")
+            configure_managed_renderer("egl")
+            self.assertEqual(os.environ["MUJOCO_GL"], "egl")
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaisesRegex(ValueError, "DISPLAY"):
+                configure_managed_renderer("glx-software")
+            with self.assertRaisesRegex(ValueError, "unsupported"):
+                configure_managed_renderer("invalid")
+
     def test_unsigned_seed_boundaries(self):
         for value in ("0", "42", "4294967295"):
             self.assertEqual(reset_seed(value), int(value))
@@ -322,6 +337,37 @@ class WorkerTests(unittest.TestCase):
             server.join(2)
             self.assertFalse(server.is_alive())
 
+    def test_live_clock_advances_without_commands_and_stops(self):
+        hardware = FakeHardware()
+        service = Service(hardware)
+        shutdown = threading.Event()
+        with TemporaryDirectory() as root:
+            path = Path(root) / "worker.sock"
+            server = threading.Thread(
+                target=serve, args=(path, service, shutdown),
+                kwargs={"realtime": True}, daemon=True)
+            server.start()
+            try:
+                deadline = time.monotonic() + 2
+                while hardware.steps < 2 and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                self.assertGreaterEqual(hardware.steps, 2)
+                self.assertEqual(hardware.commands, [])
+                stop_path = str(path) + ".stop"
+                with socket.socket(socket.AF_UNIX) as connection:
+                    connection.settimeout(1)
+                    connection.connect(stop_path)
+                    request = json.dumps({"op": "stop", "generation_id": service.generation_id}).encode()
+                    connection.sendall(struct.pack("<II", len(request), 0) + request)
+                    self.assertTrue(connection.recv(8))
+                steps = hardware.steps
+                time.sleep(0.15)
+                self.assertEqual(hardware.steps, steps)
+            finally:
+                shutdown.set()
+                server.join(2)
+            self.assertFalse(server.is_alive())
+
     def test_duplicate_command_does_not_step_twice(self):
         hardware = FakeHardware()
         service = Service(hardware)
@@ -357,9 +403,13 @@ class WorkerTests(unittest.TestCase):
         hardware = FakeHardware()
         hardware.fail = True
         service = Service(hardware)
-        with self.assertRaises(RuntimeError):
-            service.dispatch({"op": "command", "node": "robocasa/gripper/right-gripper",
-                              "command_id": "c-1", "values": 1})
+        command = {"op": "command", "node": "robocasa/gripper/right-gripper",
+                   "command_id": "c-1", "values": 1}
+        result = service.dispatch(command)
+        self.assertEqual(result["command_id"], "c-1")
+        self.assertEqual(result["status"], "failed")
+        self.assertEqual(result["error"]["code"], "device_unavailable")
+        self.assertEqual(service.dispatch(command), result)
         self.assertFalse(service.dispatch({"op": "health"})["accepted"])
         self.assertEqual(service.dispatch({"op": "stop"})["outcome"], "unknown")
 

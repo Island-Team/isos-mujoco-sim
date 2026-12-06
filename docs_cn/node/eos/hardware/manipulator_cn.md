@@ -16,6 +16,10 @@
 
 两端口均声明 `in_process` 传输、`event` 交付和 `required:false`。端口连线可选，但已提交消息中的必填字段不能省略。
 
+原生 `pose` 输入使用 `end_effector_pose_command@v0.1`。其载荷与开发 HTTP 和 WebSocket 相同，支持 `robot_base` 下的绝对目标和相对于工具坐标系的变换。`end_effector_pose` 输出发布 `pose_state@v0.2`，与关节状态来自同一仿真采样。Dispatcher 部件绑定选择关节或位姿输入。
+
+RoboCasa 节点包含 `command: normalized_axes_command@v0.2`、`mode: control_mode_command@v0.2` 和 `observation: pose_state@v0.2`。命令要求恰好六个 `axes` 名称（`dx`、`dy`、`dz`、`droll`、`dpitch`、`dyaw`）、`[-1,1]` 内有限数值及 1–1000 且不超过所选限制的整数 `lease_ms`。这些是无量纲控制器输入。模式载荷恰好为 `{"mode":"0"}` 或 `{"mode":"1"}`。每条命令执行一个同步 Gym 步。归一化命令的租期必须覆盖实际控制步长，否则在运动前拒绝；这约束仿真时间，不承诺墙钟看门狗。观测报告 `robot_base` 中的末端位置和单位 `xyzw` 四元数，采样使用单调时钟，不伪造关节状态。
+
 ## 输入 payload
 
 | 字段 | 类型／单位 | 必填条件与含义 |

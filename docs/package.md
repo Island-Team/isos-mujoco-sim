@@ -50,6 +50,8 @@ For 0.2.8, the package descriptor also declares a verified RoboCasa setup helper
 
 Build the candidate with `./build.sh --output ABSOLUTE_EMPTY_DIRECTORY --version 0.2.8` or a later unused version. Published tags through v0.2.7 remain unchanged. A candidate is publishable only after the IsOS `pkg check` replay succeeds for both presets, including rejection, crash, logs, and Stop cases.
 
+Open **Package configuration → RoboCasa service → Rendering backend** in IsOS to select the renderer for the package-managed worker. New configurations default to **Software GLX (X11)** (`glx-software`), which requires an accessible X11 `DISPLAY` in the manager environment. Select **EGL (headless)** (`egl`) for headless hosts with a compatible EGL driver. Saved selections take precedence over the default. After changing the renderer, save the configuration, then Check and Apply the graph.
+
 The RoboCasa launcher receives `host.python_interpreter` as `ISOS_PACKAGE_PYTHON` and executes the packaged worker with `-B`. The package contains Python source, not a frozen Python binary or the RoboCasa environment. IsOS checks the selected interpreter and assets paths as service requirements at Apply and Run; the launcher additionally requires an executable interpreter. Missing Python modules or an incompatible prepared environment fail worker startup before health reports ready. A native-only selection has no Python requirement.
 
 ## Verified scene and device resources
@@ -121,4 +123,4 @@ The body preparation tool can emit a complete saved graph instead of a discovery
   --output /absolute/path/to/robot.nodes.json
 ```
 
-This opens and closes a private discovery episode. The saved graph contains robot/instance maps, exact package requirements and the discovered hardware/Dispatcher nodes. It omits discovery-only model controls and manifest metadata; omit `--saved-graph` to retain that fragment for model configuration. Review the graph, install its pinned package with configured services, then validate, Apply, Run and confirm Stop through IsOS. Generating a graph does not install a package or admit motion.
+This opens and closes a private discovery episode. The saved graph contains robot/instance maps, exact package requirements and the discovered hardware and event-aware Dispatcher nodes. Each node references a robot-scoped `hardware_id`. The robot registry holds the package, service and device selector for Apply, and discovery members and control prerequisites refer to those same hardware IDs. It omits discovery-only model controls and manifest metadata; omit `--saved-graph` to retain that fragment for model configuration. Review the graph, install its pinned package with configured services, then validate, Apply, Run and confirm Stop through IsOS. Generating a graph does not install a package or admit motion.

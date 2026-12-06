@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import math
 import os
 from pathlib import Path
@@ -85,6 +86,19 @@ def reset_seed(value: str) -> int:
     return seed
 
 
+def configure_managed_renderer(backend: str) -> None:
+    """Configure the package-selected renderer before importing MuJoCo."""
+    if backend == "egl":
+        os.environ["MUJOCO_GL"] = "egl"
+    elif backend == "glx-software":
+        if not os.environ.get("DISPLAY"):
+            raise ValueError("RoboCasa software GLX requires an accessible X11 DISPLAY")
+        os.environ.update(MUJOCO_GL="glx", LIBGL_ALWAYS_SOFTWARE="1",
+                          __GLX_VENDOR_LIBRARY_NAME="mesa")
+    else:
+        raise ValueError("unsupported RoboCasa rendering backend")
+
+
 def create_hardware(task: str, seed: int, assets: str, width: int, height: int,
                     robot: str | None = None, camera_sizes=None):
     if not assets or not Path(assets).is_dir():
@@ -126,6 +140,27 @@ class Service:
         self.measurement_time_ns = getattr(self.hardware, "measurement_time_ns", time.monotonic_ns())
         if self.measurement_clock not in ("simulation", "monotonic", "system") or type(self.measurement_time_ns) is not int or self.measurement_time_ns < 0:
             raise ValueError("invalid hardware measurement clock")
+
+    def _advance(self) -> None:
+        """Advance one control step under the service's hardware lock."""
+        try:
+            advance = getattr(self.hardware, "advance", self.hardware.step)
+            advance()
+            self.sequence += 1
+            self._record_measurement()
+        except Exception:
+            self.faulted = True
+            raise
+
+    def tick(self) -> None:
+        """Advance with the hardware's neutral or latched inputs."""
+        with self.lock:
+            if self.stopped or self.faulted:
+                return
+            try:
+                self._advance()
+            except Exception:
+                logging.exception("RoboCasa autonomous control step failed")
 
     def dispatch(self, request: dict[str, Any]) -> dict[str, Any]:
         op = request.get("op")
@@ -194,17 +229,16 @@ class Service:
                         "timestamp_ns": self.measurement_time_ns, "clock": self.measurement_clock, "node": node, "values": values,
                         **({"channels": channels} if channels is not None else {})}
             if op == "command":
-                if self.stopped or self.faulted:
+                if self.stopped:
                     raise ValueError("service is not ready")
                 command_id = request.get("command_id")
                 if not isinstance(command_id, str) or not 1 <= len(command_id) <= 128:
                     raise ValueError("invalid command ID")
                 node = request.get("node")
                 values = request.get("values")
-                mode = "mode" if (node == "robocasa/arm/right-arm" and
-                                  request.get("control_mode") == "mode") else "command"
                 group = node.split("/")[1] if isinstance(node, str) and len(node.split("/")) == 3 else ""
-                mode = "mode" if group == "arm" and request.get("control_mode") == "mode" else "command"
+                twist = group == "base" and request.get("control_mode") == "twist"
+                mode = "twist" if twist else "mode" if group == "arm" and request.get("control_mode") == "mode" else "command"
                 if group == "arm" and mode == "mode":
                     payload = {"mode": values}
                 elif group == "arm" and isinstance(values, dict):
@@ -216,7 +250,15 @@ class Service:
                 else:
                     raise ValueError("unknown command device")
                 fingerprint = {"node": node, "control_mode": mode, "payload": payload}
-                if "lease_ms" in request:
+                if twist:
+                    if not hasattr(self.hardware, "base_twist"):
+                        raise ValueError("base twist requires a qualified controller")
+                    if "lease_ms" in request and type(request["lease_ms"]) is not int:
+                        raise ValueError("invalid base twist lease")
+                    fingerprint["hold"] = {
+                        key: request[key] for key in ("lease_ms", "max_hold_ms") if key in request
+                    }
+                elif "lease_ms" in request:
                     lease = request["lease_ms"]
                     if type(lease) is not int or not 1 <= lease <= 1000:
                         raise ValueError("invalid normalized command lease")
@@ -234,18 +276,29 @@ class Service:
                     if prior["fingerprint"] != fingerprint:
                         raise ValueError("command ID conflict")
                     return prior["result"]
+                if self.faulted:
+                    raise ValueError("service is not ready")
                 if len(self.commands) >= 4096:
                     raise ValueError("command receipt capacity reached; restart run")
-                self.hardware.control(node, payload)
+                if twist:
+                    self.hardware.base_twist(node, values, request.get("lease_ms"),
+                                             max_hold_ms=request.get("max_hold_ms", 1000))
+                else:
+                    self.hardware.control(node, payload)
                 try:
-                    self.hardware.step()
+                    self._advance()
                 except Exception:
-                    self.faulted = True
-                    raise
-                self.sequence += 1
-                self._record_measurement()
-                result = {"accepted": True, "sequence": self.sequence,
-                          "generation_id": self.generation_id}
+                    logging.exception("RoboCasa command control step failed")
+                    result = {
+                        "ok": False, "accepted": False, "status": "failed",
+                        "error": {"code": "device_unavailable",
+                                  "message": "simulation step outcome uncertain"},
+                    }
+                else:
+                    result = {"accepted": True, "status": "succeeded",
+                              "timestamp_ns": self.measurement_time_ns}
+                result.update(version="2.0.0", sequence=self.sequence, generation_id=self.generation_id,
+                              command_id=command_id)
                 self.commands[command_id] = {"fingerprint": fingerprint, "result": result}
                 return result
             if op == "stop":
@@ -268,7 +321,12 @@ class Service:
             raise ValueError("unsupported operation")
 
 
-def serve(socket_path: Path, service: Service, stop_event: threading.Event | None = None) -> None:
+def serve(socket_path: Path, service: Service, stop_event: threading.Event | None = None,
+          *, realtime: bool = False) -> None:
+    period = service.hardware.command_step_ms / 1000 if realtime else None
+    if period is not None and (not math.isfinite(period) or period <= 0):
+        raise ValueError("invalid simulation control period")
+    next_tick = time.monotonic() + period if period is not None else None
     socket_path.parent.mkdir(parents=True, exist_ok=True)
     if socket_path.exists():
         raise ValueError("socket path already exists")
@@ -296,9 +354,10 @@ def serve(socket_path: Path, service: Service, stop_event: threading.Event | Non
                 finally:
                     data_slots.release()
             while stop_event is None or not stop_event.is_set():
-                ready, _, _ = select.select([listener, stop_listener], [], [], 0.5)
-                if not ready:
-                    continue
+                timeout = 0.5 if next_tick is None else min(0.5, max(0, next_tick - time.monotonic()))
+                ready, _, _ = select.select([listener, stop_listener], [], [], timeout)
+                if stop_event is not None and stop_event.is_set():
+                    break
                 for chosen in sorted(ready, key=lambda item: item is not stop_listener):
                     connection, _ = chosen.accept()
                     stop_lane = chosen is stop_listener
@@ -306,6 +365,8 @@ def serve(socket_path: Path, service: Service, stop_event: threading.Event | Non
                         connection.close()
                         continue
                     connection.settimeout(2)
+                    request = None
+                    previous_sequence = service.sequence
                     try:
                         size, payload_size = struct.unpack("<II", read_exact(connection, 8))
                         if not 0 < size <= MAX_REQUEST or payload_size:
@@ -315,12 +376,19 @@ def serve(socket_path: Path, service: Service, stop_event: threading.Event | Non
                             raise ValueError("request must be an object")
                         if stop_lane and request.get("op") not in ("stop", "health"):
                             raise ValueError("stop lane accepts only stop or health")
+                        step_started = time.monotonic()
                         result = service.dispatch(request)
                         binary = result.pop("_binary", b"")
                         reply = {"ok": True, "id": request.get("id"), **result}
                     except (ValueError, ConnectionError, TimeoutError, KeyError) as error:
                         reply = {"ok": False, "error": type(error).__name__}
+                        if isinstance(request, dict) and request.get("op") == "command":
+                            reply.update(version="2.0.0", id=request.get("id"), command_id=request.get("command_id"),
+                                         accepted=False, status="failed",
+                                         error={"code": "invalid_movement", "message": str(error)[:512]})
                         binary = b""
+                    if period is not None and service.sequence != previous_sequence:
+                        next_tick = max(step_started + period, time.monotonic())
                     if stop_lane:
                         try:
                             response(connection, reply, binary)
@@ -329,6 +397,12 @@ def serve(socket_path: Path, service: Service, stop_event: threading.Event | Non
                         connection.close()
                     else:
                         threading.Thread(target=send_data, args=(connection, reply, binary), daemon=True).start()
+                if service.stopped or service.faulted:
+                    next_tick = None
+                elif period is not None and next_tick is not None and time.monotonic() >= next_tick:
+                    step_started = time.monotonic()
+                    service.tick()
+                    next_tick = max(step_started + period, time.monotonic())
         finally:
             socket_path.unlink(missing_ok=True)
             stop_path.unlink(missing_ok=True)
@@ -340,13 +414,16 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--socket", type=Path, required=True)
     args = parser.parse_args()
+    backend = os.environ.get("ISOS_ROBOCASA_RENDER_BACKEND")
+    if backend is not None:
+        configure_managed_renderer(backend)
     task = os.environ.get("ISOS_ROBOCASA_TASK", "CloseFridge")
     seed = reset_seed(os.environ.get("ISOS_ROBOCASA_SEED", "42"))
     assets = os.environ.get("ISOS_ROBOCASA_ASSETS", "")
     sizes = camera_sizes_from_environment()
     width = max((size[0] for size in sizes.values()), default=64)
     height = max((size[1] for size in sizes.values()), default=64)
-    serve(args.socket, Service(create_hardware(task, seed, assets, width, height, camera_sizes=sizes), sizes))
+    serve(args.socket, Service(create_hardware(task, seed, assets, width, height, camera_sizes=sizes), sizes), realtime=True)
 
 
 if __name__ == "__main__":

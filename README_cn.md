@@ -6,7 +6,7 @@
 
 ## 快速开始
 
-Linux 原生构建需要 MuJoCo **3.3.1**、C++20 编译器、CMake 3.22+、protobuf、gRPC 和 libjpeg；RoboCasa 准备还需要 Python 3.11、Git、`wget` 与 `uv`。完整依赖、Windows RoboCasa 操作与配置覆盖规则见[开始使用](docs_cn/start_cn.md)。
+Linux 原生构建需要 MuJoCo **3.3.1**、C++20 编译器、CMake 3.22+、protobuf、gRPC、Boost 头文件和 libjpeg；RoboCasa 准备还需要 Python 3.11、Git、`wget` 与 `uv`。完整依赖、Windows RoboCasa 操作与配置覆盖规则见[开始使用](docs_cn/start_cn.md)。
 
 ```sh
 cp .env.example .env

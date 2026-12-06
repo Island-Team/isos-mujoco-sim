@@ -1,5 +1,7 @@
 #include "adapter.h"
 
+#include "../mujoco/control.h"
+
 #include <google/protobuf/struct.pb.h>
 #include <google/protobuf/util/json_util.h>
 #include <poll.h>
@@ -137,7 +139,8 @@ const char* OperationKind(const std::string& op) {
   if (op == "health") return "";
   if (op == "camera_capture" || op == "camera_control") return "camera";
   if (op == "base_observe" || op == "base_move") return "base";
-  if (op == "manipulator_observe" || op == "manipulator_move") return "manipulator";
+  if (op == "manipulator_observe" || op == "manipulator_move" || op == "manipulator_pose")
+    return "manipulator";
   if (op == "gripper_observe" || op == "gripper_move") return "gripper";
   if (op == "stop") return "actuator";
   return nullptr;
@@ -316,6 +319,12 @@ void V2Server::HandleStrict(int fd, bool stop_lane,
     snapshot = engine_.GetSnapshot();
   Set(&reply, "timestamp_ns", snapshot.simulation_time_s * 1e9);
   Set(&reply, "sequence", static_cast<double>(snapshot.sequence));
+  const auto requested_operation = String(request, "op");
+  if (requested_operation == "base_move" || requested_operation == "manipulator_move" ||
+      requested_operation == "manipulator_pose" || requested_operation == "gripper_move") {
+    Set(&reply, "accepted", false);
+    Set(&reply, "status", "failed");
+  }
   const auto fail = [&](const char* code, const char* message) {
     RejectStrict(&reply, code, message);
     SendReply(fd, reply);
@@ -354,7 +363,8 @@ void V2Server::HandleStrict(int fd, bool stop_lane,
     fail("node_mismatch", "node is not the declared scene device for operation");
     return;
   }
-  if (op != "base_move" && op != "manipulator_move" && op != "gripper_move" && op != "stop" &&
+  if (op != "base_move" && op != "manipulator_move" && op != "manipulator_pose" &&
+      op != "gripper_move" && op != "stop" &&
       Field(request, "command_id")) {
     fail("invalid_request", "command_id is only valid for motion and stop");
     return;
@@ -502,6 +512,8 @@ void V2Server::HandleStrict(int fd, bool stop_lane,
     fail("invalid_command_id", "command_id must contain 1..128 UTF-8 bytes");
     return;
   }
+  const auto command_id = String(request, "command_id");
+  Set(&reply, "command_id", command_id);
   Command command{Command::Type::BaseDrive};
   std::array<double, 7> values{};
   int count = 0;
@@ -544,6 +556,23 @@ void V2Server::HandleStrict(int fd, bool stop_lane,
       return;
     }
     count = 6;
+  } else if (op == "manipulator_pose") {
+    const auto* payload = Field(request, "payload");
+    if (!payload || payload->kind_case() != Value::kStructValue) {
+      fail("invalid_command", "pose payload must be an object");
+      return;
+    }
+    try {
+      command = ParseEndEffectorPose(payload->struct_value());
+    } catch (const std::invalid_argument& error) {
+      fail("invalid_command", error.what());
+      return;
+    } catch (const std::out_of_range& error) {
+      fail("out_of_range", error.what());
+      return;
+    }
+    values = command.values;
+    count = 7;
   } else if (op == "gripper_move") {
     const auto* close = Field(request, "close");
     if (!close || close->kind_case() != Value::kBoolValue) {
@@ -555,7 +584,6 @@ void V2Server::HandleStrict(int fd, bool stop_lane,
     values[0] = command.close ? 1.0 : 0.0;
     count = 1;
   }
-  const auto command_id = String(request, "command_id");
   const bool stop = op == "stop";
   const auto requested_generation = String(request, "generation_id");
   if ((!stop || stop_lane || Field(request, "generation_id")) &&
@@ -572,7 +600,9 @@ void V2Server::HandleStrict(int fd, bool stop_lane,
       return;
     }
   }
-  const auto fingerprint = Fingerprint(op, values, count) + (stop ? "" : ":epoch=" + epoch_token);
+  const auto fingerprint = Fingerprint(op, values, count) +
+                           (command.relative_pose ? ":relative" : "") +
+                           (stop ? "" : ":epoch=" + epoch_token);
   StrictLedger::Reservation reservation;
   std::future<StopProof> stop_future;
   std::uint64_t reserved_stop_epoch = 0;
@@ -618,6 +648,7 @@ void V2Server::HandleStrict(int fd, bool stop_lane,
     Set(&reply, "timestamp_ns", reservation.result.timestamp_ns);
     Set(&reply, "sequence", static_cast<double>(reservation.result.sequence));
     Set(&reply, "accepted", reservation.result.accepted);
+    if (!stop) Set(&reply, "status", reservation.result.accepted ? "succeeded" : "failed");
     if (stop) {
       Set(&reply, "base_stop", reservation.result.base_stop);
       Set(&reply, "arm_stop", reservation.result.arm_stop);
@@ -669,11 +700,15 @@ void V2Server::HandleStrict(int fd, bool stop_lane,
               ? "command_interrupted"
           : outcome.error_code == "out_of_range" ? "out_of_range"
                                                  : "device_unavailable";
-      error_message = accepted
-                          ? ""
-                          : (error_code == "command_interrupted" ? "movement crossed the stop fence"
-                             : error_code == "out_of_range" ? "movement exceeds loaded scene limits"
-                                                            : "movement outcome uncertain");
+      if (op == "manipulator_pose" && !accepted && error_code != "command_interrupted") {
+        error_code = outcome.error_code;
+        error_message = HardwareCommandErrorMessage(error_code);
+      } else {
+        error_message = accepted ? ""
+                        : error_code == "command_interrupted" ? "movement crossed the stop fence"
+                        : error_code == "out_of_range" ? "movement exceeds loaded scene limits"
+                                                      : "movement outcome uncertain";
+      }
     }
   } catch (...) {
     accepted = false;
@@ -699,6 +734,7 @@ void V2Server::HandleStrict(int fd, bool stop_lane,
   Set(&reply, "timestamp_ns", result_timestamp);
   Set(&reply, "sequence", static_cast<double>(result_sequence));
   Set(&reply, "accepted", accepted);
+  if (!stop) Set(&reply, "status", accepted ? "succeeded" : "failed");
   if (stop) {
     Set(&reply, "base_stop", base_stop);
     Set(&reply, "arm_stop", arm_stop);

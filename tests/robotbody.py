@@ -62,6 +62,26 @@ class Environment:
 
 
 class BodyTests(unittest.TestCase):
+  def test_managed_physics_renders_only_requested_camera_once_per_step(self):
+    env = Environment({"torso": controller(1)})
+    camera = "robocasa/camera/free"
+    body = BodyHardware(env, {camera: (64, 64)})
+    image = np.zeros((64, 64, 3), dtype=np.uint8)
+    with patch.object(body, "_render_spectator", return_value=image) as render:
+      body.reset(42)
+      initial_manifest = body.manifest_digest()
+      render.reset_mock()
+      body.advance()
+      body.advance()
+      render.assert_not_called()
+      self.assertEqual(body.manifest_digest(), initial_manifest)
+      body.status(camera)
+      body.status(camera)
+      self.assertEqual(render.call_count, 1)
+      body.advance()
+      body.status(camera)
+      self.assertEqual(render.call_count, 2)
+
   def test_failed_camera_render_preserves_pose_pixels_and_robot_state(self):
     env = Environment({"torso": controller(1)})
     body = BodyHardware(env, {"robocasa/camera/free": (64, 64)})
@@ -158,7 +178,7 @@ class BodyTests(unittest.TestCase):
     np.testing.assert_array_equal(env.actions[-1], [0, -1, -1])
     graph = build_graph(body.manifest())
     self.assertEqual(len(graph["capabilities"]["controls"]), 2)
-    torso = next(item for item in graph["members"] if item["id"] == "robocasa/torso/torso")
+    torso = next(item for item in graph["members"] if item["id"] == "torso-0")
     self.assertEqual(torso["type_id"], "joint_channels@v0.1")
     for member in graph["members"]:
       settings = graph["nodes"][member["node"]]["adapter"]["settings"]
@@ -242,6 +262,43 @@ class BodyTests(unittest.TestCase):
     body._observation = {}
     body.control("robocasa/arm/left-arm", {"position": [.1, 0, 0], "rotation": [0, 0, 0]})
     np.testing.assert_allclose(body._pending["robocasa/arm/left-arm"], [.1, 0, 0, 0, 0, 0], atol=1e-7)
+
+  def test_base_twist_holds_replaces_and_expires_across_ticks(self):
+    base = controller(3, name="JOINT_VELOCITY",
+                      _class=type("LegacyMobileBaseJointVelocityController", (SimpleNamespace,), {}),
+                      actuator_min=np.array([-1., -1., -1.5]),
+                      actuator_max=np.array([1., 1., 1.5]))
+    env = Environment({"base": base, "torso": controller(1, first=3)})
+    body = BodyHardware(env)
+    body.reset(42)
+    device = "robocasa/base/mobile-base"
+    with patch("robocasa_core.body.time.monotonic", return_value=10.0) as clock:
+      body.base_twist(device, [.4, 0, .3], 500)
+      body.step()
+      body.control("robocasa/torso/torso", {"motion": [.1]})
+      clock.return_value = 10.1
+      body.step()
+      np.testing.assert_allclose(env.actions[-1], [.4, 0, .2, .1])
+      body.base_twist(device, [-.2, 0, 0], 200)
+      body.step()
+      np.testing.assert_allclose(env.actions[-1], [-.2, 0, 0, 0])
+      clock.return_value = 10.4
+      body.step()
+      np.testing.assert_allclose(env.actions[-1], [0, 0, 0, 0])
+      body.base_twist(device, [.4, 0, 0], max_hold_ms=800)
+      clock.return_value = 11.1
+      body.step()
+      np.testing.assert_allclose(env.actions[-1], [.4, 0, 0, 0])
+      clock.return_value = 11.3
+      body.step()
+      np.testing.assert_allclose(env.actions[-1], [0, 0, 0, 0])
+      body.base_twist(device, [.4, 0, 0])
+      body.base_twist(device, [0, 0, 0])
+      body.step()
+      np.testing.assert_allclose(env.actions[-1], [0, 0, 0, 0])
+      body.base_twist(device, [.4, 0, 0], 500)
+      self.assertTrue(body.stop_motion())
+      np.testing.assert_allclose(env.actions[-1], [0, 0, 0, 0])
 
   def test_idle_stop_allows_initial_transient_without_weakening_proof(self):
     env = Environment({"torso": controller(1)})

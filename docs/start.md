@@ -25,7 +25,7 @@ On Windows, install Python 3.11, Git for Windows, and `uv`, then run these comma
 
 If PowerShell blocks local scripts, allow them for the current process only with `Set-ExecutionPolicy -Scope Process Bypass`.
 
-The C++ build requires a MuJoCo **3.3.1** installation, a C++20 compiler, CMake 3.22 or newer, protobuf, gRPC, libjpeg, and Python 3 for build tooling. Set `MUJOCO_ROOT` to an absolute directory containing `include/mujoco/mujoco.h`, `lib/libmujoco.so.3.3.1`, `bin/compile`, and `bin/simulate`. RoboCasa's private Python environment installs its own MuJoCo 3.3.1 package; the native library path is for this repository's C++ build and wrapper.
+The C++ build requires a MuJoCo **3.3.1** installation, a C++20 compiler, CMake 3.22 or newer, protobuf, gRPC, Boost headers (Boost.Beast), libjpeg, and Python 3 for build tooling. Set `MUJOCO_ROOT` to an absolute directory containing `include/mujoco/mujoco.h`, `lib/libmujoco.so.3.3.1`, `bin/compile`, and `bin/simulate`. RoboCasa's private Python environment installs its own MuJoCo 3.3.1 package; the native library path is for this repository's C++ build and wrapper.
 
 <a id="configure-local-paths"></a>
 ## Configure local paths
@@ -108,6 +108,16 @@ To inspect the compatibility wrapper without IsOS, run:
 The launcher starts `build/eos-mujoco-sim` in the background and reports its simulator and private benchmark socket paths. The default owner-only run directory is `.run/mujoco/`; read `logs/dev/native/latest.log` if startup fails. `./kill.sh` stops the process recorded by this launcher. Run `./launch.sh --list-scenes` to see the package-owned native scene IDs and XML paths. For another scene, use `--scene navigation` or an XML path. Set `SIM_SCENE` in configuration and run `./launch.sh --native` to use that default. `--gui` opens a separate static MuJoCo viewer and requires a display; it does not show the running simulator's live state. If you pass `--run-dir PATH` to `launch.sh`, pass the same path to `kill.sh`.
 
 These native scenes are compatibility fixtures. For package construction, installation, graph validation, readiness, logging, and managed stop, continue with the [IsOS deployment](#managed-deployment). Use the exact selected package candidate; a managed hardware run does not turn the RoboCasa smoke episode into an EOS benchmark.
+
+<a id="native-dev-http"></a>
+
+### Native dev HTTP and WebSocket
+
+```bash
+./launch.sh --native --launch-mode dev --no-gui
+```
+
+The launcher prints the loopback HTTP and WebSocket URLs. Pass `--port PORT` for a fixed port. `GET /health` reports listener readiness. Send commands to `POST /v1/command` with `Content-Type: application/json`, or send the same JSON object as a text message to `/v1/ws`. Both return the command result after execution. Use `GET /v1/observation/arm-pose` to read the current end position. Stop the process with `./kill.sh`. The [native runtime contract](core/native.md#dev-http-and-websocket) describes the command types and results.
 
 <a id="run-the-first-robocasa-task"></a>
 ## Run the first RoboCasa task
@@ -196,7 +206,7 @@ isos pkg configure island/mujoco-sim@0.2.8 --service native
 isos pkg configure island/mujoco-sim@0.2.8 --service robocasa
 ```
 
-Use the archive basename actually declared in `release.json`. The native service needs the selected MuJoCo installation; RoboCasa needs its configured Python interpreter and assets. Review and save package configuration before Apply. Interactive RoboCasa configuration offers setup when paths are absent; declining leaves manual configuration available.
+Use the archive basename actually declared in `release.json`. The native service needs the selected MuJoCo installation; RoboCasa needs its configured Python interpreter and assets. Review and save package configuration before Apply. Interactive RoboCasa configuration offers setup when paths are absent; declining leaves manual configuration available. For the renderer selection and display requirements, see the [RoboCasa service configuration](package.md).
 
 Select the package's Native robot or RoboCasa robot node set in IsOS. Bind actuator command inputs through an EOS parts Dispatcher and supply the selected camera sizes. Validate the graph, Apply its revision, then Run. Installation and Apply do not start a deployment. IsOS starts only selected services and passes their endpoints to EOS; EOS checks device health before making ports ready. See [package declarations](package.md) and [node groups](node/README.md).
 

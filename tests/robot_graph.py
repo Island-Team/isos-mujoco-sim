@@ -47,7 +47,16 @@ class SavedGraphTests(unittest.TestCase):
             if "adapter" in node:
                 self.assertEqual(node["package"], fragment["package"])
                 self.assertEqual(node["adapter"]["package"], fragment["package"])
+        registry = graph["robots"]["test-robot"]["hardware"]
+        self.assertEqual(registry["gripper-0"]["device_id"], "robocasa/gripper/hand")
+        self.assertEqual(registry["camera-0"]["eos_instance"], "secondary")
+        self.assertEqual(fragment["capabilities"]["controls"][0]["prerequisites"], ["gripper-0"])
+        for node in graph["nodes"].values():
+            if "adapter" in node:
+                self.assertIn(node["hardware_id"], registry)
+                self.assertNotIn("device_id", node["adapter"]["settings"])
         dispatcher = graph["nodes"]["eos/secondary/dispatcher/parts/control"]
+        self.assertEqual(dispatcher["node_type"], "eos.dispatcher.parts.control_event@v0.2")
         self.assertEqual(dispatcher["settings"]["parts"][0]["hardware_node"],
                          "eos/secondary/hardware/gripper/hand")
         graph["nodes"].clear()

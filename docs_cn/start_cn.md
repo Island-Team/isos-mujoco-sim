@@ -25,7 +25,7 @@ Windows 上先安装 Python 3.11、Git for Windows 和 `uv`，再从仓库根目
 
 若 PowerShell 阻止本地脚本，仅对当前进程放行：`Set-ExecutionPolicy -Scope Process Bypass`。
 
-C++ 构建需要 **MuJoCo 3.3.1** 安装目录、C++20 编译器、CMake 3.22 或更新版本、protobuf、gRPC、libjpeg，以及供构建工具使用的 Python 3。`MUJOCO_ROOT` 应指向绝对路径，其下需有 `include/mujoco/mujoco.h`、`lib/libmujoco.so.3.3.1`、`bin/compile` 和 `bin/simulate`。RoboCasa 的私有 Python 环境会安装自己的 MuJoCo 3.3.1 软件包；原生库路径供本仓库的 C++ 构建和包装层使用。
+C++ 构建需要 **MuJoCo 3.3.1** 安装目录、C++20 编译器、CMake 3.22 或更新版本、protobuf、gRPC、Boost 头文件（Boost.Beast）、libjpeg，以及供构建工具使用的 Python 3。`MUJOCO_ROOT` 应指向绝对路径，其下需有 `include/mujoco/mujoco.h`、`lib/libmujoco.so.3.3.1`、`bin/compile` 和 `bin/simulate`。RoboCasa 的私有 Python 环境会安装自己的 MuJoCo 3.3.1 软件包；原生库路径供本仓库的 C++ 构建和包装层使用。
 
 <a id="配置本地路径"></a>
 ## 配置本地路径
@@ -108,6 +108,16 @@ build/mujoco-core --scene "$PWD/assets/scene.xml" --seed 42 --steps 20
 启动器在后台启动 `build/eos-mujoco-sim`，并报告模拟器及私有 benchmark 套接字路径。默认的仅所有者可访问运行目录是 `.run/mujoco/`；启动失败时读取 `logs/dev/native/latest.log`。`./kill.sh` 仅停止该启动器记录的进程。运行 `./launch.sh --list-scenes` 可查看软件包拥有的原生场景 ID 和 XML 路径。其他场景可用 `--scene navigation` 或 XML 路径。在配置中设置 `SIM_SCENE` 后，可运行 `./launch.sh --native` 使用默认值。`--gui` 打开独立的静态 MuJoCo 查看器，需要图形显示环境；它不展示运行中模拟器的实时状态。若启动时使用 `--run-dir PATH`，停止时也要向 `kill.sh` 传入相同路径。
 
 这些原生场景属于兼容性测试场景。构建包、安装、图校验、就绪检查、日志和受管理停止见 [IsOS 部署](#managed-deployment)。使用所选包的精确候选版本；托管硬件运行不会将 RoboCasa 冒烟回合变成 EOS 基准评测。
+
+<a id="native-dev-http"></a>
+
+### 原生开发模式的 HTTP 和 WebSocket
+
+```bash
+./launch.sh --native --launch-mode dev --no-gui
+```
+
+启动脚本打印环回 HTTP 和 WebSocket 地址。使用 `--port PORT` 可指定固定端口。`GET /health` 报告监听就绪状态。向 `POST /v1/command` 发送带有 `Content-Type: application/json` 的请求，或将相同 JSON 对象作为文本消息发送到 `/v1/ws`。两种方式均在执行后返回命令结果。使用 `GET /v1/observation/arm-pose` 读取当前末端位置。使用 `./kill.sh` 停止进程。命令类型和结果见[原生运行时契约](core/native_cn.md#dev-http-and-websocket)。
 
 <a id="运行首个-robocasa-任务"></a>
 ## 运行首个 RoboCasa 任务
@@ -196,7 +206,7 @@ isos pkg configure island/mujoco-sim@0.2.8 --service native
 isos pkg configure island/mujoco-sim@0.2.8 --service robocasa
 ```
 
-归档名以 `release.json` 的实际声明为准。原生服务需要所选 MuJoCo 安装；RoboCasa 需要配置的 Python 解释器与资产。Apply 前检查并保存包配置。交互式 RoboCasa 配置在路径缺失时提供安装选项；拒绝后仍可手工配置。
+归档名以 `release.json` 的实际声明为准。原生服务需要所选 MuJoCo 安装；RoboCasa 需要配置的 Python 解释器与资产。Apply 前检查并保存包配置。交互式 RoboCasa 配置在路径缺失时提供安装选项；拒绝后仍可手工配置。渲染后端选项和显示要求见 [RoboCasa 服务配置](package_cn.md)。
 
 在 IsOS 选择包的 Native robot 或 RoboCasa robot 节点集。执行器命令输入经过 EOS parts Dispatcher 绑定，并填写相机尺寸。验证图、Apply 修订，再 Run。安装与 Apply 都不启动部署。IsOS 只启动所选服务并将端点传给 EOS；EOS 检查设备健康后才使端口就绪。参见[包声明](package_cn.md)与[节点组](node/README_cn.md)。
 

@@ -9,13 +9,46 @@ The native engine loads package-owned MJCF, resets deterministically, steps phys
 
 The simulator core owns scene loading, deterministic reset, physics, rendering, and private benchmark scoring. IsOS verifies and configures an exact package service; EOS manages robot-side admission, health, and Stop. Native and RoboCasa services supply device data through private endpoints without exposing benchmark ground truth.
 
-The native developer launcher and the IsOS package both execute `eos-mujoco-sim`. Its direct sockets and managed strict socket share one `SimEngine` instance from `src/mujoco/engine.h`; the separate `mujoco-core` developer executable also links the same `mujoco_core` library. Socket admission and lifecycle differ, while scene loading, reset, stepping, commands, snapshots, camera rendering, and private scoring remain in that core. RoboCasa uses upstream Gym and `robocasa_core.Hardware` in an isolated Python service; it does not call the native C++ `SimEngine` API.
+The native developer launcher and the IsOS package both execute `eos-mujoco-sim`. Each invocation owns one `SimEngine` instance from `src/mujoco/engine.h`; the separate `mujoco-core` developer executable also links the same `mujoco_core` library. Admission and lifecycle vary by launch mode, while scene loading, reset, stepping, commands, snapshots, camera rendering, and private scoring remain in that core. RoboCasa uses upstream Gym and `robocasa_core.Hardware` in an isolated Python service; it does not call the native C++ `SimEngine` API.
 
 `SimEngine::Execute` returns the same `CommandResult` to development and package callers: `accepted`, `error_code`, `timestamp_ns` (simulation nanoseconds), and `sequence` (physics step counter). The core captures time and sequence while holding the execution lock at the outcome, including rejection and interruption; an unloaded engine reports zero metadata. The result remains unchanged as physics advances. The strict service forwards this metadata and retains it for identical command retries rather than attaching a pre-execution snapshot. Base drive acceptance commits a leased target; arm and relative navigation success follow their existing bounded motion checks. This result adds no completion or Stop guarantee. The Node SDK adapter only translates and forwards the service reply.
 
 On 2026-11-29, `cmake --build build --target engine-test eos-mujoco-sim mujoco-core -j 4` and `ctest --test-dir build -R '^(engine-test|core-launch|smoke-rpc|smoke-rpc-navigation|strict-socket|strict-socket-navigation|strict-gripper|strict-stop-lane|strict-stop-lane-navigation|eos-node-plugin-v2)$' --output-on-failure` passed (10/10 tests). Core regression checks cover final-state result metadata, independence from later steps, rejection, and interruption. Direct RPC, strict socket, retry retention, Node SDK callback, and Stop checks passed. Complete output is under ignored `data/test/20261129-core-command-result/`.
 
 On 2026-11-16, `ctest --test-dir build -R '^(core-launch|launcher-lifecycle|strict-socket|strict-socket-navigation)$' --output-on-failure` passed 4/4 tests, covering the direct core executable, developer launcher, and both managed native scenes. Complete output is under ignored `data/test/20261116-core-api-parity/ctest.log`.
+
+Shared-clock verification passed six CTest cases covering the native engine, HTTP, node adapter, strict socket, gripper, and Stop lane. Run `ctest --test-dir build -R "^(dev-control|engine-test|strict-socket|strict-gripper|strict-stop-lane|eos-node-plugin-v2)$" --output-on-failure`. The RoboCasa worker checks passed 16 cases with `python3 tests/robocasaworker.py`. Logs are under `data/test/shared-control/`.
+
+<a id="dev-http-and-websocket"></a>
+
+## Dev HTTP and WebSocket
+
+Native HTTP and managed node mode use the same core simulation clock, including the catch-up policy. Both report whether the engine accepted a command as well as its status.
+
+`--launch-mode dev` starts a single HTTP listener on IPv4 loopback with WebSocket upgrades and a port selected by the OS by default. The mode rejects simulator, benchmark, and private socket options. HTTP `POST /v1/command` and text messages on `/v1/ws` both take the same JSON command. Commands use an object with `type` and `payload`. The payload is identical to the managed node input. Each connection returns one result per command. Requests are limited to 16 KiB and up to eight connections can be open concurrently.
+
+Use `joint_position_command@v0.2` for absolute joint positions, `base_twist_command@v0.2` for a leased twist in `base_link` (1–1000 ms), and `gripper_binary_command@v0.2` for opening or closing. The native arm accepts the standard `end_effector_pose_command@v0.1` for a complete end-effector pose. An absolute target uses `robot_base`. A relative target omits `frame_id` and applies the transform in the tool frame measured at command start. Position is in metres, its vector magnitude is limited to 2 m, and `orientation_quat_xyzw` is a unit quaternion.
+
+```json
+{
+  "type": "end_effector_pose_command@v0.1",
+  "payload": {
+    "reference": "absolute",
+    "frame_id": "robot_base",
+    "position_m": [-0.33, 0.51, 0.43],
+    "orientation_quat_xyzw": [0, 0, 0, 1]
+  }
+}
+```
+
+Core solves pose IK within the model's joint ranges and executes the resulting joint target. Joint commands succeed within 0.035 rad at every joint. Pose commands succeed when the simulated tool site is within 0.02 m of the requested position and 0.08 rad of the requested orientation. The solve may fail with `unreachable`, and a target that does not converge during the bounded simulation interval returns `timeout`. Base twist succeeds on committing the leased control. The gripper checks simulated travel or a detected grasp.
+
+Command responses use `ok`, `accepted`, and `status` (`succeeded` or `failed`). Failures include `error.code` and `error.message`. A result from the engine includes simulation `timestamp_ns` and step `sequence`. HTTP returns 200 for a command result, including validation and execution failures. A bad media type returns 415. WebSocket returns the same command result as a JSON text message.
+
+`GET /v1/observation/{device}` returns a `type` and typed `payload`. Native device IDs `base-0`, `arm-0`, `arm-pose`, `gripper-0`, and `cam-0` expose `base_state@v0.2`, `joint_state@v0.2`, `pose_state@v0.2`, `gripper_state@v0.2`, and `image_frame@v0.2` respectively, when available in the selected scene. The managed EOS arm accepts the same joint and pose commands on its `command` and `pose` ports and publishes the tool pose on `end_effector_pose`.
+
+
+Run `ctest --test-dir build -R "^(dev-control|launcher-lifecycle)$" --output-on-failure` to check joint motion, absolute and relative pose IK, rejection, typed observations, HTTP/WebSocket result parity, and dev-only launch and shutdown. Both checks passed on 2026-12-03 as part of the 13-test native regression run. Output is under ignored `data/test/native-dev-control/`.
 
 <a id="legacy-simulator-rpc"></a>
 ## Legacy simulator RPC

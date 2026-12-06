@@ -77,7 +77,12 @@ class NodeContributionTests(unittest.TestCase):
                  if field["name"] == "scene")
     task = next(field for field in sections["services.robocasa"]["fields"]
                 if field["name"] == "task")
-    for field in (scene, task):
+    renderer = next(field for field in sections["services.robocasa"]["fields"]
+                    if field["name"] == "render_backend")
+    self.assertEqual({option["value"] for option in renderer["options"]}, {"egl", "glx-software"})
+    self.assertEqual(renderer["default"], "glx-software")
+    self.assertEqual(renderer["default"], config["services"]["robocasa"]["render_backend"])
+    for field in (scene, task, renderer):
       self.assertEqual(field["type"], "enum")
       self.assertEqual(len({option["value"] for option in field["options"]}),
                        len(field["options"]))
@@ -258,6 +263,8 @@ class NodeContributionTests(unittest.TestCase):
                          {"owner": "isos", "id": port["data_type"], "version": "1.0"})
       self.assertEqual([port["name"] for port in definition["outputs"]],
                        ["frame"] if definition["kind"] == "camera" else
+                       ["observation", "end_effector_pose", "receipt"]
+                       if definition["id"] == "eos.hardware.manipulator.device@v0.2" else
                        ["observation", "receipt"])
       if definition["kind"] == "camera":
         self.assertEqual(definition["interaction_roles"], ["publisher", "subscriber"])

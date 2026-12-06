@@ -14,6 +14,8 @@
 | 输入 | `command` | `base_twist_command@v0.2` | `command` | `isos`／`1.0` |
 | 输出 | `observation` | `base_state@v0.2` | `observation` | `eos`／`0.2` |
 
+RoboCasa 适配器另提供使用 `base_twist_hold_command@v0.2` 的 `twist` 输入。命令坐标系为 `base_link`，位姿观测仍使用世界坐标系。已验证的 PandaOmron 控制器允许平面速度模长不超过 1 m/s，偏航角速度绝对值不超过 1.5 rad/s。工作进程在租约内跨步保持目标。省略租约时使用硬件默认的 1000 ms，并受所选运动限制约束。后续速度命令替换目标，零速度、租约到期或 Stop 清除目标。归一化底盘命令清除保持的速度目标，并执行一步。
+
 两端口均声明 `in_process` 传输、`event` 交付和 `required:false`。端口连线可选，但已提交消息中的必填字段不能省略。
 
 ## 输入 payload

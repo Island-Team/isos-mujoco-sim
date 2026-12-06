@@ -8,6 +8,10 @@ Python 硬件 API 控制调用方拥有的一个 Gym 环境。打包工作进程
 
 托管 worker 使用 `[services.robocasa].robot`（默认 `PandaOmron`）构造原始 RoboCasa 环境，并使用 `robocasa_core.BodyHardware`，绕过上游固定的 PandaOmron Gym 字段转换器。一个世界包含一个机器人；控制器可以具有零个或多个机械臂和夹爪、可选底盘与躯干、选定的相机。下文的旧 `Hardware` API 和版本 1 PandaOmron 录制保持兼容。
 
+托管工作进程按 Gym 声明的控制周期使用本地单调时钟调度空闲步进。已接受的命令仅执行一次，并从该步重新计算周期。空闲步使用中性运动输入，保留夹爪与模式输入。调度延迟时不补跑已过去的步。测量仍使用仿真时间。Stop 或步进失败会关闭空闲步进。直接 Python API 支持手动步进。
+
+时钟验证通过 17 项工作进程测试和 12 项本体测试。分别运行 `python3 tests/robocasaworker.py` 和 `PYTHONPATH=. .local/robocasa-venv/bin/python tests/robotbody.py`。日志位于 `data/test/robocasa-clock/`。
+
 发现过程读取实际复合控制器的动作切片、控制器类型、归一化输入与物理输出缩放、控制坐标系、关节名称/类型/局部轴以及可用相机。私有只读 `manifest` 操作和启动时的 `robot_manifest` 日志提供有界元数据，不暴露奖励、成功条件、物体或基准真值。每条动作只执行一次真实环境控制步；lease 必须覆盖该步，manifest 中记录 `command_step_ms`（已验证 PandaOmron 为 50 ms）。
 
 支持已知 base/world 坐标系的六维笛卡尔增量机械臂、二值夹爪、三维平面底盘和单轴躯干。其他控制器（包括全身 IK、头部/腿部关节控制、绝对笛卡尔控制）会被忽略并产生有界警告。仅固定阻抗、固定版本的绝对 `JOINT_POSITION` 控制器使用未缩放的实测关节位置保持。未知绝对/中性控制语义或零输入缩放后非零的增量控制器，在推进物理前拒绝。这是控制器兼容性发现，不表示所有上游机器人都可使用当前安装的可选模型与资源加载。缺失可选观测不会丢弃其他部件，也不会补零。

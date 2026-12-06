@@ -1,4 +1,5 @@
 #include <atomic>
+#include <charconv>
 #include <csignal>
 #include <cstdlib>
 #include <exception>
@@ -7,6 +8,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "dev.h"
 #include "service.h"
 
 namespace {
@@ -20,6 +22,10 @@ int main(int argc, char** argv) {
     std::filesystem::path benchmark_socket;
     std::filesystem::path v2_socket;
     std::filesystem::path scene;
+    std::filesystem::path endpoint_file;
+    std::string launch_mode;
+    std::uint16_t port = 0;
+    bool has_dev_port = false;
     bool manual_step = false;
     bool managed_strict_socket = false;
     const char* gui_env = std::getenv("MUJOCO_GUI");
@@ -41,7 +47,9 @@ int main(int argc, char** argv) {
       if (key == "--help") {
         std::cout << "Usage: eos-mujoco-sim --socket PATH --benchmark-socket PATH "
                      "--scene PATH [--v2-socket PATH] [--managed-strict-socket] "
-                     "[--manual-step] [--gui]\n";
+                     "[--manual-step] [--gui]\n"
+                     "       eos-mujoco-sim --launch-mode dev --scene PATH "
+                     "[--port PORT] [--endpoint-file PATH] [--manual-step] [--gui]\n";
         return 0;
       }
       if (i + 1 >= argc) throw std::invalid_argument("missing value for " + key);
@@ -52,11 +60,34 @@ int main(int argc, char** argv) {
         benchmark_socket = value;
       else if (key == "--v2-socket")
         v2_socket = value;
-      else if (key == "--scene")
+      else if (key == "--launch-mode")
+        launch_mode = value;
+      else if (key == "--endpoint-file")
+        endpoint_file = value;
+      else if (key == "--port") {
+        const auto end = value.data() + value.size();
+        const auto parsed = std::from_chars(value.data(), end, port);
+        if (parsed.ec != std::errc{} || parsed.ptr != end)
+          throw std::invalid_argument("invalid dev port");
+        has_dev_port = true;
+      } else if (key == "--scene")
         scene = value;
       else
         throw std::invalid_argument("unknown option: " + key);
     }
+    if (launch_mode == "dev") {
+      if (!socket.empty() || !benchmark_socket.empty() || !v2_socket.empty() ||
+          managed_strict_socket)
+        throw std::invalid_argument("dev mode does not accept socket options");
+      if (!scene.is_absolute() || !std::filesystem::is_regular_file(scene))
+        throw std::invalid_argument("dev mode requires an absolute scene path");
+      std::signal(SIGINT, StopSignal);
+      std::signal(SIGTERM, StopSignal);
+      eos_mujoco::ServeDev(scene, port, endpoint_file, stop, manual_step, gui);
+      return 0;
+    }
+    if (!launch_mode.empty() || has_dev_port || !endpoint_file.empty())
+      throw std::invalid_argument("dev options require --launch-mode dev");
     if (managed_strict_socket && v2_socket.empty())
       throw std::invalid_argument("strict_v2_socket_required");
     if (managed_strict_socket && !socket.empty())

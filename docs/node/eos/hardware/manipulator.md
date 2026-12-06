@@ -16,6 +16,10 @@ This reference describes the source `0.2.8` candidate's native manipulator inter
 
 Both ports declare `in_process` transport, `event` delivery and `required:false`. Optional wiring does not make required fields in a submitted message optional.
 
+The native `pose` input takes `end_effector_pose_command@v0.1`. It uses the same payload as dev HTTP and WebSocket, with absolute targets in `robot_base` and tool-relative transforms. The `end_effector_pose` output publishes `pose_state@v0.2` from the same simulation sample as joint state. The Dispatcher part selects either the joint or pose input for its binding.
+
+The RoboCasa node has `command: normalized_axes_command@v0.2`, `mode: control_mode_command@v0.2`, and `observation: pose_state@v0.2`. Its command requires exactly six `axes` names (`dx`, `dy`, `dz`, `droll`, `dpitch`, `dyaw`), finite values in `[-1,1]`, and integer `lease_ms` in 1–1000 bounded by the selected limit. These are dimensionless controller inputs. Its mode payload is exactly `{"mode":"0"}` or `{"mode":"1"}`. Each command executes one synchronous Gym step. A normalized command’s lease must cover the actual control timestep or it rejects before motion; this bounds simulation time and does not promise a wall-clock watchdog. Observation reports end-effector position and a unit `xyzw` quaternion in `robot_base` with a monotonic sample; no joint state is fabricated.
+
 ## Input payload
 
 | Field | Type / unit | Requirement and meaning |
