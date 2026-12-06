@@ -1,31 +1,37 @@
 <a id="eos-base-nodes"></a>
 # hardware/base group
 
-[Interface index](../../README.md) · [Design](../../../core/adapter.md) · [Runtime control](../../../core/adapter.md) · [中文](../../../../docs_cn/node/eos/hardware/base_cn.md)
+[Interface index](../../README.md) · [Runtime control](../../../core/adapter.md) · [中文](../../../../docs_cn/node/eos/hardware/base_cn.md)
 
-The `0.2.8` candidate registers the native `eos.hardware.base.device@v0.2` and RoboCasa `eos.hardware.base.normalized_axes@v0.2` types in `eos/hardware/base`. The native preset binds `drive` to `base-0`; the RoboCasa preset binds `mobile` to `robocasa/base/mobile-base`.
+This reference describes the source `0.2.8` candidate's native base interface. Type `eos.hardware.base.device@v0.2`; preset node `drive` controls device `base-0` in service `native`.
 
+<a id="native-interface-walkthrough"></a>
 <a id="ports-and-values"></a>
-### Ports and values
+## Inputs and outputs
+
+| Direction | Port | Data type | Data class | Contract owner / version |
+| --- | --- | --- | --- | --- |
+| Input | `command` | `base_twist_command@v0.2` | `command` | `isos` / `1.0` |
+| Output | `observation` | `base_state@v0.2` | `observation` | `eos` / `0.2` |
 
 The RoboCasa adapter also offers `twist` with `base_twist_hold_command@v0.2`. Commands use `base_link` while pose observations remain world-relative. The qualified PandaOmron controller accepts a planar speed norm up to 1 m/s and absolute yaw rate up to 1.5 rad/s. The worker holds the target across ticks for the supplied lease. When omitted, the hardware uses its 1000 ms default, capped by the selected movement limit. A newer twist replaces it. Zero twist, expiry, or Stop clears the target. A normalized base command clears a held twist and applies for one step.
 
-Both nodes have an optional in-process `command` input and an `observation` output. The native input uses `base_twist_command@v0.2`; the RoboCasa input uses `normalized_axes_command@v0.2`. Command ports use `{owner:"isos",id:<data_type>,version:"1.0"}`. Their named Dispatcher ports inherit the complete input contract.
+Both ports declare `in_process` transport, `event` delivery and `required:false`. Optional wiring does not make required fields in a submitted message optional.
 
-| Native field | Type / unit | Meaning and validation |
+## Input payload
+
+| Field | Type / unit | Requirement and meaning |
 | --- | --- | --- |
-| `frame_id` | string / — | Required `base_link`, matching the selected profile's body command frame. |
-| `vx_m_s`, `vy_m_s` | finite number / m/s | Required body-frame velocities; vector magnitude must fit `max_linear_m_s` (1.0 in the preset). |
-| `yaw_rate_rad_s` | finite number / rad/s | Required yaw rate; absolute value ≤1.5 in the preset. |
-| `lease_ms` | integer / ms | Required 1–1000, bounded by the selected movement limit. The native service expires motion in simulation time. |
+| `frame_id` | string / — | Required `base_link`; velocities use the body frame. |
+| `vx_m_s`, `vy_m_s` | finite numbers / m/s | Required X/Y velocities; vector magnitude ≤1.0. |
+| `yaw_rate_rad_s` | finite number / rad/s | Required yaw rate, absolute value ≤1.5. |
+| `lease_ms` | integer / ms | Required 1–1000 command lifetime in simulation time. |
 
-RoboCasa requires exactly `axes:{x,y,yaw}` with finite values in `[-1,1]` and integer `lease_ms` from 1 to the selected limit (at most 1000). These are dimensionless controller inputs. A command advances one synchronous Gym step. The lease must cover the selected environment’s actual control timestep; a shorter lease rejects before motion. This is a simulation-time bound, without an autonomous motion loop or wall-clock watchdog.
+The command specifies velocity, not a target position. The example requests 0.2 m/s along X and 0.05 rad/s yaw for 100 ms of simulation time.
 
-The native observation uses `base_state@v0.2`: world-frame planar pose, body-frame linear velocities, and yaw rate. The RoboCasa observation uses `pose_state@v0.2` with a world-frame position and unit `xyzw` quaternion. The sample identifies source time, clock, sequence, and frame; native time is `simulation`, RoboCasa time is `monotonic`. Neither node fabricates a velocity from the other representation.
+All input fields have no defaults; extra fields are rejected. This example is only the `command` payload. EOS supplies runtime identity outside it.
 
 <a id="command-payload-example"></a>
-### Command payload example
-
 ```json
 {
   "frame_id": "base_link",
@@ -36,15 +42,71 @@ The native observation uses `base_state@v0.2`: world-frame planar pose, body-fra
 }
 ```
 
+## Output payload
+
+All fields are required, with no missing-value defaults; arrays correspond by index.
+
+| Output payload field | Type / unit | Native meaning |
+| --- | --- | --- |
+| `sample` | object / — | Required source metadata described below. |
+| `x_m`, `y_m` | finite numbers / m | Required world-frame planar position. |
+| `yaw_rad` | finite number / rad | Required world-frame planar heading. |
+| `vx_m_s`, `vy_m_s` | finite numbers / m/s | Required body-frame measured linear velocities. |
+| `yaw_rate_rad_s` | finite number / rad/s | Required measured yaw rate. |
+
+`sample` has the following structure:
+
+| Field | Type / unit | Native value or meaning |
+| --- | --- | --- |
+| `source_time_ns` | nonnegative integer / ns | Source simulation time, not wall-clock time. |
+| `clock` | string / — | `simulation`. |
+| `sequence` | nonnegative integer / — | Source physics-step sequence; repeated reads of the same state may retain it. |
+| `frame_id` | string / — | `world`. |
+
+Output event example: `port` identifies the port; `payload` holds data. These values are not a promised result of the input example.
+
+```json
+{
+  "port": "observation",
+  "payload": {
+    "sample": {
+      "source_time_ns": 100000000,
+      "clock": "simulation",
+      "sequence": 50,
+      "frame_id": "world"
+    },
+    "x_m": 0.1,
+    "y_m": 0.0,
+    "yaw_rad": 0.02,
+    "vx_m_s": 0.2,
+    "vy_m_s": 0.0,
+    "yaw_rate_rad_s": 0.05
+  }
+}
+```
+
+Commands use `base_link`; observation pose uses `world`, while its linear velocity remains body-frame. Lease expiry uses simulation time, not a wall-clock watchdog or Stop proof.
+
+<a id="carrier-settings-and-availability"></a>
 <a id="admission-lifecycle-and-compatibility"></a>
-### Admission, lifecycle, and compatibility
+## Usage limits
 
-EOS validates the run, exact package and selected part before its Dispatcher releases a typed command. The plugin validates the standard payload again and maps it to the private service wire; it forwards no extra fields. Wrong frame, joint order, mode, payload, or unavailable service produces no successful acknowledgment. Commands carry owner-supplied run/revision and durable identity outside the payload. Stop closes admission and requires whole-robot proof; timeout or a missing proof remains unknown.
+There are no extra user settings. The adapter requires `service_instance:"native"` and `device_id:"base-0"`. Observations are bounded at 50 Hz and 65,536 bytes, not a guaranteed sampling rate. Commands require EOS Dispatcher admission; malformed/out-of-range input or an unavailable service prevents successful execution. Command replies and `observation` are separate; `command_result` is a host callback message, not an authored output port. Stop is a separate lifecycle operation; missing or partial proof remains `unknown`, and an acknowledgment is not Stop proof. See [runtime control](../../../core/adapter.md) for errors and stopping.
 
-Exact pins through `0.2.7` retain their legacy plugin field names, contract metadata, and `state` outputs. The `0.2.8` candidate is a new package pin; saved graphs must select its `observation` outputs explicitly. The runtime owner keeps legacy translation for old metadata. Building or verifying the candidate does not publish or install a release.
+Exact packages through `0.2.7` retain old fields, metadata and `state` outputs; `0.2.8` graphs must select `observation` explicitly. This page does not imply candidate publication.
 
-## Carrier, settings, and availability
+## RoboCasa differences
 
-All ports use the `in_process` carrier. Adapter settings `service_instance` and `device_id` are required strings and must match the verified package and selected device; neither defaults to another service. Camera sizes, cadence, and limits are defined above; actuator limits come from the selected registered profile. Missing settings, unknown types, or an unavailable service block admission or readiness.
+Type `eos.hardware.base.normalized_axes@v0.2`; preset node `mobile` uses `robocasa/base/mobile-base` in service `robocasa`.
 
-The node type declares no additional authored settings. Its preset hardware profile constrains control limits; adapter binding does not replace Dispatcher admission. Preset observations are bounded at 50 Hz and 65,536 bytes; these are admission ceilings, not guaranteed live sampling rates.
+| Direction | Port | Data type |
+| --- | --- | --- |
+| Input | `command` | `normalized_axes_command@v0.2` |
+| Output | `observation` | `pose_state@v0.2` |
+
+Input contains exactly `axes:{x,y,yaw}` and integer `lease_ms` (1–1000, bounded by selected limits). Axes are finite dimensionless controller inputs in `[-1,1]`, not metres or radians. Each command executes one synchronous Gym step; the lease must cover its actual timestep. Output is world-frame position and a unit `xyzw` quaternion with a monotonic sample; no velocity is fabricated.
+
+
+## References
+
+[Ports, settings and presets](../../../../tools/nodes.py) · [Payload validation and output assembly](../../../../src/plugin/node.cpp) · [Service behavior and Stop](../../../core/adapter.md)

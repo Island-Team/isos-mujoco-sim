@@ -3,6 +3,7 @@
 
 import sys
 import json
+import os
 import socket
 import struct
 import threading
@@ -15,10 +16,24 @@ from types import ModuleType
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from robocasa_worker import reset_seed, Service, camera_dimension, camera_sizes_from_environment, create_hardware, response, serve  # noqa: E402
+from robocasa_worker import configure_managed_renderer, reset_seed, Service, camera_dimension, camera_sizes_from_environment, create_hardware, response, serve  # noqa: E402
 
 
 class ResetSeedTests(unittest.TestCase):
+    def test_managed_renderer_is_explicit(self):
+        with patch.dict(os.environ, {"DISPLAY": ":test", "MUJOCO_GL": "egl"}, clear=True):
+            configure_managed_renderer("glx-software")
+            self.assertEqual(os.environ["MUJOCO_GL"], "glx")
+            self.assertEqual(os.environ["LIBGL_ALWAYS_SOFTWARE"], "1")
+            self.assertEqual(os.environ["__GLX_VENDOR_LIBRARY_NAME"], "mesa")
+            configure_managed_renderer("egl")
+            self.assertEqual(os.environ["MUJOCO_GL"], "egl")
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaisesRegex(ValueError, "DISPLAY"):
+                configure_managed_renderer("glx-software")
+            with self.assertRaisesRegex(ValueError, "unsupported"):
+                configure_managed_renderer("invalid")
+
     def test_unsigned_seed_boundaries(self):
         for value in ("0", "42", "4294967295"):
             self.assertEqual(reset_seed(value), int(value))

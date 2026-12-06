@@ -69,6 +69,12 @@ python3 tests/package_logs.py <check-output-directory>
 ```
 
 <a id="interaction-route-todo"></a>
+## IsOS-managed renderer and Stop verification
+
+Use the full interface replay above with `ISOS_LOG_DETAIL=verbose` when checking package stdout via `python3 tests/package_logs.py <check-output>`. For the RoboCasa graph, select `services.robocasa.render_backend = "glx-software"` and launch IsOS with access to the X11 display. The replay exercises observations, accepted and rejected commands, confirmed Stop, and service socket cleanup for both backends.
+
+The desktop acceptance run used a copy of the existing RoboCasa graph with its four 1280 × 720 camera settings. With the candidate package selected, Check and Apply succeeded, EI and EOS acknowledged Run, a camera frame arrived, and both owners confirmed Stop. Evidence is under ignored `data/test/current-isos-interfaces/`.
+
 ## Interaction route acceptance TODO
 
 **Target design — not implemented.** This task depends on IsOS and EOS implementing versioned interaction declarations and route admission.
@@ -113,3 +119,9 @@ python3 tools/check_docs.py --all
 ```
 
 Local verification on 30 November 2026 passed: three schema/ABI checks (including rejection), four saved-graph preparation checks, twenty declaration tests, sixteen worker tests, twelve stubbed body tests and four native adapter CTests. The compatibility checker passed seven declarations, 21 EOS admission cases and twelve EI-compatible payload descriptors. Logs are under ignored `data/test/five-part-sdk/`. These checks do not replace complete managed RoboCasa package qualification.
+
+## Native node documentation verification, 5 December 2026
+
+The native camera, base, manipulator and gripper references are organized around purpose, inputs/outputs, payload fields, settings and examples. Internal implementation explanations are shortened to references, retaining essential usage limits. The changes describe the existing source 0.2.8 candidate, preserve the RoboCasa references and do not change runtime behavior or publish a package. The camera input uses the shared IsOS schema rather than the private socket envelope; native gripper `opening` retains its existing increasing-toward-closed driver percentage.
+
+Verification commands were `python3 tools/check_docs.py --all`, `python3 tests/fixtures/strict_socket/check.py`, `python3 tests/fixtures/strict_stop_lane/check.py`, `python3 tests/catalogtest.py`, `python3 tests/nodes.py`, `python3 tests/release.py`, `python3 tests/config_modes.py`, `python3 tests/build_env.py` and `git diff --check`; all passed. Complete commands and output are under ignored `data/test/20261205-native-node-docs/`. The saved `check_examples.py` additionally parses all 16 JSON examples in the four EN/CN pairs, compares translated examples, checks native profile bindings/budgets, and checks the relevant schema types, required fields, enums, bounds and additional-field rules against the local IsOS `contract/schemas/node/` definitions. Run `python3 data/test/20261205-native-node-docs/check_examples.py` in this prepared checkout to reproduce that supplemental check. Python `jsonschema` is unavailable here, so the saved helper performs targeted keyword checks, not a full JSON Schema implementation. It does not decode the truncated illustrative JPEG. No C++ build, CTest, live EOS admission or IsOS package qualification was rerun.

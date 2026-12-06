@@ -52,6 +52,8 @@
 
 使用 `./build.sh --output 绝对路径的空目录 --version 0.2.8` 或更高的未使用版本构建候选版。截至 v0.2.6 的已发布标签保持不变。只有两套预设都通过 IsOS `pkg check` 回放，包括拒绝、崩溃、日志和停止场景，候选版才可发布。
 
+在 IsOS 中打开**软件包配置 → RoboCasa 服务 → 渲染后端**，选择由软件包管理的工作进程使用的渲染器。新配置默认为**软件 GLX（X11）**（`glx-software`），要求管理器环境中的 `DISPLAY` 指向可访问的 X11 显示。无显示主机如果具备兼容的 EGL 驱动，可选择 **EGL（无显示）**（`egl`）。已保存的选项优先于默认值。更改渲染后端后，保存配置并重新执行 Check 和 Apply。
+
 RoboCasa 启动器通过 `ISOS_PACKAGE_PYTHON` 接收 `host.python_interpreter`，用 `-B` 执行包内 worker。软件包包含 Python 源码，不包含冻结的 Python 二进制文件或 RoboCasa 环境。IsOS 在 Apply 和 Run 校验所选解释器和资源路径；启动器还要求解释器可执行。缺少 Python 模块或环境不兼容时，worker 在健康检查就绪前启动失败。只选原生服务时不要求 Python。
 
 ## 已验证场景与设备资源
@@ -123,4 +125,4 @@ ISOS_SDK=/absolute/path/to/isos-p
   --output /absolute/path/to/robot.nodes.json
 ```
 
-该操作创建并关闭私有发现回合。保存图包含机器人/实例映射、精确包依赖及发现的硬件/Dispatcher 节点，不包含仅用于发现的模型控制与清单元数据；省略 `--saved-graph` 可保留供模型配置使用的片段。审查图、安装固定版本包并配置服务后，通过 IsOS 验证、Apply、Run 并确认 Stop。生成图不会安装包或准入运动。
+该操作创建并关闭私有发现回合。保存图包含机器人/实例映射、精确包依赖及发现的硬件与支持事件 ID 的 Dispatcher 节点。节点引用机器人范围内的 `hardware_id`，机器人注册表保存 Apply 使用的软件包、服务与设备选择器；观测成员和控制前置条件使用相同标识。保存图不包含仅用于发现的模型控制与清单元数据；省略 `--saved-graph` 可保留供模型配置使用的片段。审查图、安装固定版本包并配置服务后，通过 IsOS 验证、Apply、Run 并确认 Stop。生成图不会安装包或准入运动。

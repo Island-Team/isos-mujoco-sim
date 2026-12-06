@@ -1,24 +1,37 @@
 <a id="eos-manipulator-nodes"></a>
 # hardware/manipulator group
 
-[Interface index](../../README.md) · [Design](../../../core/adapter.md) · [Runtime control](../../../core/adapter.md) · [中文](../../../../docs_cn/node/eos/hardware/manipulator_cn.md)
+[Interface index](../../README.md) · [Runtime control](../../../core/adapter.md) · [中文](../../../../docs_cn/node/eos/hardware/manipulator_cn.md)
 
-The `0.2.8` candidate registers native joint-position and RoboCasa normalized Cartesian manipulators under `eos/hardware/manipulator`. Native `arm` binds `eos.hardware.manipulator.device@v0.2` to `arm-0`; RoboCasa `right-arm` binds `eos.hardware.manipulator.normalized_cartesian@v0.2` to `robocasa/arm/right-arm`.
+This reference describes the source `0.2.8` candidate's native manipulator interface. Type `eos.hardware.manipulator.device@v0.2`; preset node `arm` controls device `arm-0` in service `native`.
 
+<a id="native-interface-walkthrough"></a>
 <a id="ports-and-values"></a>
-### Ports and values
+## Inputs and outputs
 
-The native node has `command: joint_position_command@v0.2` and `observation: joint_state@v0.2`. A command requires exactly `joint_names` and `position_rad`: six unique names in the selected profile's order and six finite absolute positions in radians. The adapter checks the profile's absolute position limit (3.14 rad) and the service checks scene limits. The candidate does not advertise `max_joint_speed_rad_s`; its position controller has no qualified speed guarantee. State includes the same joint names, positions, velocities, and a simulation-clock sample in `robot_base`.
+| Direction | Port | Data type | Data class | Contract owner / version |
+| --- | --- | --- | --- | --- |
+| Input | `command` | `joint_position_command@v0.2` | `command` | `isos` / `1.0` |
+| Output | `observation` | `joint_state@v0.2` | `observation` | `eos` / `0.2` |
+
+Both ports declare `in_process` transport, `event` delivery and `required:false`. Optional wiring does not make required fields in a submitted message optional.
 
 The native `pose` input takes `end_effector_pose_command@v0.1`. It uses the same payload as dev HTTP and WebSocket, with absolute targets in `robot_base` and tool-relative transforms. The `end_effector_pose` output publishes `pose_state@v0.2` from the same simulation sample as joint state. The Dispatcher part selects either the joint or pose input for its binding.
 
 The RoboCasa node has `command: normalized_axes_command@v0.2`, `mode: control_mode_command@v0.2`, and `observation: pose_state@v0.2`. Its command requires exactly six `axes` names (`dx`, `dy`, `dz`, `droll`, `dpitch`, `dyaw`), finite values in `[-1,1]`, and integer `lease_ms` in 1–1000 bounded by the selected limit. These are dimensionless controller inputs. Its mode payload is exactly `{"mode":"0"}` or `{"mode":"1"}`. Each command executes one synchronous Gym step. A normalized command’s lease must cover the actual control timestep or it rejects before motion; this bounds simulation time and does not promise a wall-clock watchdog. Observation reports end-effector position and a unit `xyzw` quaternion in `robot_base` with a monotonic sample; no joint state is fabricated.
 
-Command ports use `{owner:"isos",id:<data_type>,version:"1.0"}`. A parts Dispatcher selects one hardware input per part. Choose `command` or `mode` for this arm; binding the same hardware twice does not create two supported routes.
+## Input payload
+
+| Field | Type / unit | Requirement and meaning |
+| --- | --- | --- |
+| `joint_names` | six strings / — | Required, exactly matching the selected profile's six names and order; see example. |
+| `position_rad` | six finite numbers / rad | Required corresponding absolute targets; absolute value ≤3.14 and within scene joint limits. |
+
+These are absolute joint angles, not increments or end-effector coordinates. Speed, lease and `mode` fields are not accepted. This interface has no qualified joint-speed guarantee.
+
+All input fields have no defaults; extra fields are rejected. This example is only the `command` payload. EOS supplies runtime identity outside it.
 
 <a id="command-payload-example"></a>
-### Command payload example
-
 ```json
 {
   "joint_names": [
@@ -40,15 +53,86 @@ Command ports use `{owner:"isos",id:<data_type>,version:"1.0"}`. A parts Dispatc
 }
 ```
 
+## Output payload
+
+All fields are required, with no missing-value defaults; arrays correspond by index.
+
+| Output payload field | Type / unit | Native meaning |
+| --- | --- | --- |
+| `sample` | object / — | Required source metadata described below. |
+| `joint_names` | six strings / — | Required joint names in the same order as the command example. |
+| `position_rad` | six finite numbers / rad | Required measured joint positions, not a copy of requested targets. |
+| `velocity_rad_s` | six finite numbers / rad/s | Required measured joint velocities in matching order. |
+
+`sample` has the following structure:
+
+| Field | Type / unit | Native value or meaning |
+| --- | --- | --- |
+| `source_time_ns` | nonnegative integer / ns | Source simulation time, not wall-clock time. |
+| `clock` | string / — | `simulation`. |
+| `sequence` | nonnegative integer / — | Source physics-step sequence; repeated reads of the same state may retain it. |
+| `frame_id` | string / — | `robot_base`. |
+
+Output event example: `port` identifies the port; `payload` holds data. These values are not a promised result of the input example.
+
+```json
+{
+  "port": "observation",
+  "payload": {
+    "sample": {
+      "source_time_ns": 100000000,
+      "clock": "simulation",
+      "sequence": 50,
+      "frame_id": "robot_base"
+    },
+    "joint_names": [
+      "shoulder_pan_joint",
+      "shoulder_lift_joint",
+      "elbow_joint",
+      "wrist_1_joint",
+      "wrist_2_joint",
+      "wrist_3_joint"
+    ],
+    "position_rad": [
+      0.1,
+      -0.2,
+      0.1,
+      0,
+      0,
+      0
+    ],
+    "velocity_rad_s": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  }
+}
+```
+
+<a id="carrier-settings-and-availability"></a>
 <a id="admission-lifecycle-and-compatibility"></a>
-### Admission, lifecycle, and compatibility
+## Usage limits
 
-EOS validates the run, exact package and selected part before its Dispatcher releases a typed command. The plugin validates the standard payload again and maps it to the private service wire; it forwards no extra fields. Wrong frame, joint order, mode, payload, or unavailable service produces no successful acknowledgment. Commands carry owner-supplied run/revision and durable identity outside the payload. Stop closes admission and requires whole-robot proof; timeout or a missing proof remains unknown.
+There are no extra user settings. The adapter requires `service_instance:"native"` and `device_id:"arm-0"`. Observations are bounded at 50 Hz and 65,536 bytes, not a guaranteed sampling rate. Commands require EOS Dispatcher admission; malformed/out-of-range input or an unavailable service prevents successful execution. Command replies and `observation` are separate; `command_result` is a host callback message, not an authored output port. Stop is a separate lifecycle operation; missing or partial proof remains `unknown`, and an acknowledgment is not Stop proof. See [runtime control](../../../core/adapter.md) for errors and stopping.
 
-Exact pins through `0.2.7` retain their legacy plugin field names, contract metadata, and `state` outputs. The `0.2.8` candidate is a new package pin; saved graphs must select its `observation` outputs explicitly. The runtime owner keeps legacy translation for old metadata. Building or verifying the candidate does not publish or install a release.
+Exact packages through `0.2.7` retain old fields, metadata and `state` outputs; `0.2.8` graphs must select `observation` explicitly. This page does not imply candidate publication.
 
-## Carrier, settings, and availability
+## RoboCasa differences
 
-All ports use the `in_process` carrier. Adapter settings `service_instance` and `device_id` are required strings and must match the verified package and selected device; neither defaults to another service. Camera sizes, cadence, and limits are defined above; actuator limits come from the selected registered profile. Missing settings, unknown types, or an unavailable service block admission or readiness.
+Type `eos.hardware.manipulator.normalized_cartesian@v0.2`; preset node `right-arm` uses `robocasa/arm/right-arm` in service `robocasa`.
 
-The node type declares no additional authored settings. Its preset hardware profile constrains control limits; adapter binding does not replace Dispatcher admission. Preset observations are bounded at 50 Hz and 65,536 bytes; these are admission ceilings, not guaranteed live sampling rates.
+| Direction | Port | Data type |
+| --- | --- | --- |
+| Input | `command` | `normalized_axes_command@v0.2` |
+| Input | `mode` | `control_mode_command@v0.2` |
+| Output | `observation` | `pose_state@v0.2` |
+
+`command` contains exactly `axes:{dx,dy,dz,droll,dpitch,dyaw}` and integer `lease_ms` (1–1000, bounded by selected limits). Axes are finite dimensionless inputs in `[-1,1]`. The `mode` payload is exactly `{"mode":"0"}` or `{"mode":"1"}`. Each command executes one synchronous Gym step; a normalized command's lease must cover the actual timestep. The parts Dispatcher selects either `command` or `mode` for this hardware, without duplicate binding. Output is end-effector position and a unit `xyzw` quaternion in `robot_base`, with a monotonic sample; no joint state is fabricated.
+
+## References
+
+[Ports, settings and presets](../../../../tools/nodes.py) · [Payload validation and output assembly](../../../../src/plugin/node.cpp) · [Service behavior and Stop](../../../core/adapter.md)

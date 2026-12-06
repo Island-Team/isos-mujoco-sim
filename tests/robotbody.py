@@ -178,7 +178,7 @@ class BodyTests(unittest.TestCase):
     np.testing.assert_array_equal(env.actions[-1], [0, -1, -1])
     graph = build_graph(body.manifest())
     self.assertEqual(len(graph["capabilities"]["controls"]), 2)
-    torso = next(item for item in graph["members"] if item["id"] == "robocasa/torso/torso")
+    torso = next(item for item in graph["members"] if item["id"] == "torso-0")
     self.assertEqual(torso["type_id"], "joint_channels@v0.1")
     for member in graph["members"]:
       settings = graph["nodes"][member["node"]]["adapter"]["settings"]

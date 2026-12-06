@@ -68,7 +68,7 @@ def main() -> None:
                 seen = []
 
                 def serve():
-                    for operation in ("health", operation_name, operation_name):
+                    for index, operation in enumerate(("health", operation_name, operation_name, operation_name)):
                         connection, _ = listener.accept()
                         with connection:
                             size, binary_size = struct.unpack("<II", read_exact(connection, 8))
@@ -80,9 +80,11 @@ def main() -> None:
                                      "accepted": True, "generation_id": "generation"}
                             if operation == "health":
                                 reply["features"] = ["strict-socket-v1"]
-                            if request.get("command_id") == "rejected":
-                                reply.update(ok=False, accepted=False, error={
-                                    "code": "out_of_range", "message": "movement exceeds scene limits"})
+                            if index >= 2:
+                                reply.update(ok=False, accepted=False,
+                                             error={"code": "out_of_range", "message": "outside device range"})
+                            if index == 3:
+                                reply["id"] = "unrelated"
                             body = json.dumps(reply).encode()
                             connection.sendall(struct.pack("<II", len(body), 0) + body)
 
@@ -116,13 +118,6 @@ def main() -> None:
                     assert "extra" not in seen[-1] and "axes" not in seen[-1]
                     if port == "mode":
                         assert seen[-1]["control_mode"] == "mode"
-                    rejected, size = argument({"run_id": "run-test", "command_id": "rejected",
-                                               "port": port, "stop_epoch": "0", "payload": payload})
-                    assert api.command(handle, rejected, size) == 0
-                    assert emitted[-1]["port"] == "command_result"
-                    assert emitted[-1]["payload"]["ok"] is False
-                    assert emitted[-1]["payload"]["error"] == {
-                        "code": "out_of_range", "message": "movement exceeds scene limits"}
                     invalid_payloads = [{**payload, "extra": True},
                         {key: value for key, value in payload.items() if key != next(iter(payload))}]
                     if "lease_ms" in payload:
@@ -144,8 +139,18 @@ def main() -> None:
                     invalid, size = argument({"run_id": "run-test", "command_id": "control-2",
                                               "stop_epoch": "0", "port": port, "payload": {"unrelated": 1}})
                     assert api.command(handle, invalid, size) == -1
+                    rejected, size = argument({"run_id": "run-test", "command_id": "rejected",
+                                                "stop_epoch": "0", "port": port, "payload": payload})
+                    assert api.command(handle, rejected, size) == 0
+                    assert emitted[-1]["port"] == "command_result"
+                    result = emitted[-1]["payload"]
+                    assert result["accepted"] is False and result["status"] == "failed"
+                    assert result["error"]["code"] == "out_of_range"
+                    count = len(emitted)
+                    assert api.command(handle, rejected, size) == -1
+                    assert len(emitted) == count
                     worker.join(3)
-                    assert len(seen) == 3 and not worker.is_alive()
+                    assert len(seen) == 4 and not worker.is_alive()
                     listener.close()
                     failed, size = argument({"run_id": "run-test", "command_id": "failure",
                                               "stop_epoch": "0", "port": port, "payload": payload})

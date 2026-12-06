@@ -1,35 +1,97 @@
 <a id="eos-gripper-node"></a>
 # hardware/gripper group
 
-[Interface index](../../README.md) · [Design](../../../core/adapter.md) · [Runtime control](../../../core/adapter.md) · [中文](../../../../docs_cn/node/eos/hardware/gripper_cn.md)
+[Interface index](../../README.md) · [Runtime control](../../../core/adapter.md) · [中文](../../../../docs_cn/node/eos/hardware/gripper_cn.md)
 
-The `0.2.8` candidate registers `eos.hardware.gripper.binary@v0.2` in `eos/hardware/gripper`. Native `gripper` binds `gripper-0`; RoboCasa `hand` binds `robocasa/gripper/right-gripper`.
+This reference describes the source `0.2.8` candidate's native gripper interface. Type `eos.hardware.gripper.binary@v0.2`; preset node `gripper` controls device `gripper-0` in service `native`.
 
+<a id="native-interface-walkthrough"></a>
 <a id="ports-and-values"></a>
-### Ports and values
+## Inputs and outputs
 
-The optional `command` input uses `gripper_binary_command@v0.2` with exactly one required field: `action`, the string `open` or `close`. Booleans and legacy `close` fields are rejected at the standard adapter boundary. Its contract is `{owner:"isos",id:"gripper_binary_command@v0.2",version:"1.0"}`.
+| Direction | Port | Data type | Data class | Contract owner / version |
+| --- | --- | --- | --- | --- |
+| Input | `command` | `gripper_binary_command@v0.2` | `command` | `isos` / `1.0` |
+| Output | `observation` | `gripper_state@v0.2` | `observation` | `eos` / `0.2` |
 
-The `observation` output uses `gripper_state@v0.2`: a sample and named channels with finite values and explicit units. Native reports `opening` in percent with a simulation clock; RoboCasa reports `left_finger` and `right_finger` slide-joint positions in metres with a monotonic clock. Neither an acknowledgment nor an opening value proves grasp success. Observation is capped at 50 Hz and 65,536 bytes.
+Both ports declare `in_process` transport, `event` delivery and `required:false`. Optional wiring does not make required fields in a submitted message optional.
+
+## Input payload
+
+| Field | Type / unit | Requirement and meaning |
+| --- | --- | --- |
+| `action` | string / — | Required `open` or `close`. |
+
+`close:true` and boolean `action` are rejected. There is no force or target-percentage input.
+
+All input fields have no defaults; extra fields are rejected. This example is only the `command` payload. EOS supplies runtime identity outside it.
 
 <a id="command-payload-example"></a>
-### Command payload example
-
 ```json
 {
   "action": "close"
 }
 ```
 
+## Output payload
+
+All fields are required, with no missing-value defaults; arrays correspond by index.
+
+| Output payload field | Type / unit | Native meaning |
+| --- | --- | --- |
+| `sample` | object / — | Required source metadata described below. |
+| `channels` | array / — | Required; native output contains one channel. |
+| `channels[0].name` | string / — | `opening`. |
+| `channels[0].value` | finite number / % | Driver-joint percentage 0–100; larger means closer to closed in the current native implementation. |
+| `channels[0].unit` | string / — | `%`. |
+
+`sample` has the following structure:
+
+| Field | Type / unit | Native value or meaning |
+| --- | --- | --- |
+| `source_time_ns` | nonnegative integer / ns | Source simulation time, not wall-clock time. |
+| `clock` | string / — | `simulation`. |
+| `sequence` | nonnegative integer / — | Source physics-step sequence; repeated reads of the same state may retain it. |
+| `frame_id` | string / — | `gripper-0`. |
+
+Output event example: `port` identifies the port; `payload` holds data. These values are not a promised result of the input example.
+
+```json
+{
+  "port": "observation",
+  "payload": {
+    "sample": {
+      "source_time_ns": 100000000,
+      "clock": "simulation",
+      "sequence": 50,
+      "frame_id": "gripper-0"
+    },
+    "channels": [
+      {
+        "name": "opening",
+        "value": 42.0,
+        "unit": "%"
+      }
+    ]
+  }
+}
+```
+
+Despite its name, native `opening` does not mean 100 is fully open. It proves neither grasp success nor calibrated force.
+
+<a id="carrier-settings-and-availability"></a>
 <a id="admission-lifecycle-and-compatibility"></a>
-### Admission, lifecycle, and compatibility
+## Usage limits
 
-EOS validates the run, exact package and selected part before its Dispatcher releases a typed command. The plugin validates the standard payload again and maps it to the private service wire; it forwards no extra fields. Wrong frame, joint order, mode, payload, or unavailable service produces no successful acknowledgment. Commands carry owner-supplied run/revision and durable identity outside the payload. Stop closes admission and requires whole-robot proof; timeout or a missing proof remains unknown.
+There are no extra user settings. The adapter requires `service_instance:"native"` and `device_id:"gripper-0"`. Observations are bounded at 50 Hz and 65,536 bytes, not a guaranteed sampling rate. Commands require EOS Dispatcher admission; malformed/out-of-range input or an unavailable service prevents successful execution. Command replies and `observation` are separate; `command_result` is a host callback message, not an authored output port. Stop is a separate lifecycle operation; missing or partial proof remains `unknown`, and an acknowledgment is not Stop proof. See [runtime control](../../../core/adapter.md) for errors and stopping.
 
-Exact pins through `0.2.7` retain their legacy plugin field names, contract metadata, and `state` outputs. The `0.2.8` candidate is a new package pin; saved graphs must select its `observation` outputs explicitly. The runtime owner keeps legacy translation for old metadata. Building or verifying the candidate does not publish or install a release.
+Exact packages through `0.2.7` retain old fields, metadata and `state` outputs; `0.2.8` graphs must select `observation` explicitly. This page does not imply candidate publication.
 
-## Carrier, settings, and availability
+## RoboCasa differences
 
-All ports use the `in_process` carrier. Adapter settings `service_instance` and `device_id` are required strings and must match the verified package and selected device; neither defaults to another service. Camera sizes, cadence, and limits are defined above; actuator limits come from the selected registered profile. Missing settings, unknown types, or an unavailable service block admission or readiness.
+The same type's preset node `hand` uses `robocasa/gripper/right-gripper` in service `robocasa`, with the same ports and `action` format. Observation channels are `left_finger` and `right_finger`, measuring slide-joint positions in metres with a monotonic sample. They are not native gripper percentages.
 
-The node type declares no additional authored settings. Its preset hardware profile constrains control limits; adapter binding does not replace Dispatcher admission.
+
+## References
+
+[Ports, settings and presets](../../../../tools/nodes.py) · [Payload validation and output assembly](../../../../src/plugin/node.cpp) · [Service behavior and Stop](../../../core/adapter.md)

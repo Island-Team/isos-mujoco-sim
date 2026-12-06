@@ -131,7 +131,7 @@ void encode(std::array<unsigned char, 8>* header, std::uint32_t size) {
 }
 bool exchange(isos_node_handle* node, const char* op, Struct* response,
               std::vector<unsigned char>* payload, const Struct* extra = nullptr,
-              bool forward_command_error = false) {
+              bool allow_rejection = false) {
   if (node->socket.empty() || node->socket.size() >= sizeof(sockaddr_un::sun_path)) return false;
   Struct request;
   set(&request, "version", "2.0.0");
@@ -189,7 +189,7 @@ bool exchange(isos_node_handle* node, const char* op, Struct* response,
   if (!ok || !google::protobuf::util::JsonStringToMessage(metadata, response).ok()) return false;
   auto* success = field(*response, "ok");
   return success && success->kind_case() == Value::kBoolValue &&
-         (success->bool_value() || forward_command_error) &&
+         (success->bool_value() || allow_rejection) &&
          string_field(*response, "id") == string_field(request, "id");
 }
 bool strict_health_impl(isos_node_handle* node) {
@@ -892,8 +892,23 @@ int32_t command_v2(isos_node_v2_handle* handle, const std::uint8_t* bytes,
     set(&request, "stop_epoch", epoch);
     Struct reply;
     std::vector<unsigned char> binary;
-    if (!exchange(node, operation, &reply, &binary, &request, true) || !binary.empty())
+    if (!exchange(node, operation, &reply, &binary, &request, true) || !binary.empty() ||
+        string_field(reply, "version") != "2.0.0")
       return -1;
+    const auto* accepted = field(reply, "accepted");
+    if (field(reply, "ok")->bool_value()) {
+      if (!accepted || accepted->kind_case() != Value::kBoolValue || !accepted->bool_value())
+        return -1;
+    } else {
+      const auto* error = field(reply, "error");
+      if ((accepted && (accepted->kind_case() != Value::kBoolValue || accepted->bool_value())) ||
+          !error || error->kind_case() != Value::kStructValue ||
+          string_field(error->struct_value(), "code").empty() ||
+          string_field(error->struct_value(), "message").empty())
+        return -1;
+      (*reply.mutable_fields())["accepted"].set_bool_value(false);
+      set(&reply, "status", "failed");
+    }
     Struct output;
     set(&output, "port", "command_result");
     *(*output.mutable_fields())["payload"].mutable_struct_value() = reply;
