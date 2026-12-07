@@ -71,9 +71,11 @@ The RoboCasa launcher receives `host.python_interpreter` as `ISOS_PACKAGE_PYTHON
 The native descriptor `backend-v2.json` separately pins `catalog_version:"0.1.0"`, supported scene profiles, and the private device mapping. `tools/catalog.py` rejects partial metadata, unknown profiles, duplicate IDs, unavailable model elements, or mismatched digests. The resource catalog does not describe RoboCasa Gym environments. Exact old package bytes retain their original descriptor shape; schema and package release versions are independent.
 
 
-## Current wrapper admission (schema 0.2.2)
+## Current wrapper admission (schema 0.2.4)
 
-The unpublished 0.2.8 candidate uses manifest schema `0.2.2`. It remains hardware-only: seven EOS hardware types, two device presets, and two IsOS-supervised services. Graph `0.3.1`, port payloads, and `isos_node_v2` are independent and unchanged. The package declares no node extensions because it has no node string settings requiring text editors or Unicode constraints; it does not require `node-extensions-v1`. Scene, robot model, task, and seed remain shared service configuration.
+The manifest advertises the package’s stable UUID in `contracts`. Each archive includes `package-lineage.json` with the same UUID, package ID, and exact version. Source builds retain the UUID across versions. Center registration and release qualification are separate steps.
+
+The unpublished 0.2.8 candidate uses manifest schema `0.2.4`. It remains hardware-only: seven EOS hardware types, two device presets, and two IsOS-supervised services. Graph `0.3.1`, port payloads, and `isos_node_v2` are independent and unchanged. The package declares no node extensions because it has no node string settings requiring text editors or Unicode constraints; it does not require `node-extensions-v1`. Scene, robot model, task, and seed remain shared service configuration.
 
 Current camera width and height settings are required integers from 64 to 2048 px; presets explicitly supply 1280 × 720. The type declares 1280 × 720 defaults; saved node profiles retain explicit values for service handoff. JPEG quality and capture cadence are also declared user-adjustable node settings. RoboCasa task and seed are required package configuration fields. The seed is an unsigned 32-bit integer (0–4294967295), with 42 in both the form and TOML template; the worker also rejects an out-of-range seed before creating Gym. Form defaults do not replace missing TOML values.
 

@@ -20,6 +20,9 @@ from catalog import descriptor_for_bundle
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE_ID = "island/mujoco-sim"
+PACKAGE_UUID = "1a3400de-5895-41a4-b9c7-bb7588820a33"
+LINEAGE_CONTRACT = "isos.package-lineage.v1"
+MANIFEST_SCHEMA = "0.2.4"
 SOURCE = "https://github.com/Island-Team/isos-mujoco-sim"
 MUJOCO_SONAME = "libmujoco.so.3.3.1"
 
@@ -239,6 +242,13 @@ def main() -> None:
     arch = platform.machine()
     asset_name = f"mujoco-sim-v{args.version}-linux-{arch}.tar.gz"
     archive = bundle.parent / asset_name
+    lineage = {
+        "contract": LINEAGE_CONTRACT,
+        "id": PACKAGE_ID,
+        "version": args.version,
+        "uuid": PACKAGE_UUID,
+    }
+    (bundle / "package-lineage.json").write_text(json.dumps(lineage, indent=2) + "\n")
     write_deterministic_archive(bundle, archive)
     with archive.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -247,7 +257,7 @@ def main() -> None:
     ).stdout.strip()
     release = {
         "contract": "isos.package@v1",
-        "schema_version": "0.2.2",
+        "schema_version": MANIFEST_SCHEMA,
         "id": PACKAGE_ID,
         "kind": "backend",
         "version": args.version,
@@ -256,7 +266,7 @@ def main() -> None:
         "source_url": SOURCE,
         "release_url": f"{SOURCE}/releases/tag/v{args.version}",
         "license": "Apache-2.0",
-        "contracts": ["mujoco-v2"],
+        "contracts": ["mujoco-v2", LINEAGE_CONTRACT, f"isos.package-uuid.{PACKAGE_UUID}"],
         "compatibility": {
             "isos_min_inclusive": "0.2.3",
             "isos_max_exclusive": "0.3.0",

@@ -10,6 +10,7 @@ import sys
 import tarfile
 import tempfile
 import tomllib
+from uuid import UUID
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,7 +32,7 @@ def main() -> None:
                         "--mujoco-root", str(mujoco_root)], check=True)
         release = json.loads((output / "release.json").read_text())
         assert (release["contract"], release["schema_version"], release["id"], release["version"]) == (
-            "isos.package@v1", "0.2.2", "island/mujoco-sim", PACKAGE_VERSION)
+            "isos.package@v1", "0.2.4", "island/mujoco-sim", PACKAGE_VERSION)
         expected = contributions()
         expected["libraries"] = [{"path": "lib/libmujoco-eos-node.so",
                                   "sha256": sha256(output / "lib/libmujoco-eos-node.so")}]
@@ -48,6 +49,19 @@ def main() -> None:
             assert all(not member.name.startswith("/") and ".." not in Path(member.name).parts
                        and (member.isfile() or member.isdir()) for member in tar.getmembers())
             tar.extractall(relocated, filter="data")
+        lineage = json.loads((relocated / "package-lineage.json").read_text())
+        uuid = UUID(lineage["uuid"])
+        assert uuid.version == 4 and str(uuid) == lineage["uuid"]
+        assert lineage == {
+            "contract": "isos.package-lineage.v1",
+            "id": release["id"],
+            "version": release["version"],
+            "uuid": str(uuid),
+        }
+        assert release["contracts"].count(lineage["contract"]) == 1
+        assert [claim for claim in release["contracts"] if claim.startswith("isos.package-uuid.")] == [
+            f"isos.package-uuid.{uuid}"
+        ]
         for service in expected["runtime_services"]:
             executable = relocated / service["entrypoint"]
             assert executable.is_file() and os.access(executable, os.X_OK)
@@ -77,7 +91,7 @@ def main() -> None:
                                 env=environment | {"ISOS_PACKAGE_PYTHON": "/missing/package-python"},
                                 capture_output=True, text=True)
         assert result.returncode != 0 and "not executable" in result.stderr
-        print("current schema 0.2.2 archive, resources, config, helpers and relocated service: PASS")
+        print("current schema 0.2.4 archive, resources, config, helpers and relocated service: PASS")
 
 
 if __name__ == "__main__":
