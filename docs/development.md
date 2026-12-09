@@ -106,6 +106,10 @@ Free-camera recovery verification, 30 November 2026: the isolated candidate rest
 
 ## SDK wrapper verification
 
+### Interface documentation refresh, 10 December 2026
+
+The current references list the native arm `pose` input and `end_effector_pose` output and the RoboCasa base `twist` input. The wrapper uses fifteen distinct payload descriptors; the dated audit below retains its original source pins and count. `python3 tools/check_docs.py --all` passed (48 pages, zero broken relative links), `python3 tests/nodes.py` passed (20 tests), and `git diff --check` passed. The supplemental command `<selected-isos>/ei/.venv/bin/python data/test/20261205-hardware-alignment/audit.py --isos-root <selected-isos>` passed for the prepared IsOS checkout at `d100ff55` (15 datatype references and 16 bilingual JSON examples); that checkout has unrelated uncommitted changes, so this is local working-tree evidence. Complete commands and output are under ignored `data/test/20261210-interface-docs/`. No runtime or package qualification was rerun.
+
 ### Hardware alignment audit, 5 December 2026
 
 MuJoCo source `2385390f07c7654fe86b03ba2aa8aa0dba239ede` was checked against explicitly selected IsOS `56b84dcc5df9944f1cee3a894b7e0dc5ab4b3e02`. The hardware ABI headers are byte-identical. The seven contributed node declarations pass the selected node schema; all thirteen used datatype descriptors, including the declaration-only receipt, resolve through the selected source's canonical catalog and compose through `DataTypeRegistry`. The sixteen JSON examples in the camera, base, manipulator and gripper EN/CN references pass JSON Schema validation, reject an extra top-level field, and match their translations. No runtime interface change was required by these checks. A passing example does not prove that the running plugin emits or accepts the same payload.
