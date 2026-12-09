@@ -14,8 +14,6 @@ This reference describes the source `0.2.8` candidate's native base interface. T
 | Input | `command` | `base_twist_command@v0.2` | `command` | `isos` / `1.0` |
 | Output | `observation` | `base_state@v0.2` | `observation` | `eos` / `0.2` |
 
-The RoboCasa adapter also offers `twist` with `base_twist_hold_command@v0.2`. Commands use `base_link` while pose observations remain world-relative. The qualified PandaOmron controller accepts a planar speed norm up to 1 m/s and absolute yaw rate up to 1.5 rad/s. The worker holds the target across ticks for the supplied lease. When omitted, the hardware uses its 1000 ms default, capped by the selected movement limit. A newer twist replaces it. Zero twist, expiry, or Stop clears the target. A normalized base command clears a held twist and applies for one step.
-
 Both ports declare `in_process` transport, `event` delivery and `required:false`. Optional wiring does not make required fields in a submitted message optional.
 
 ## Input payload
@@ -102,10 +100,12 @@ Type `eos.hardware.base.normalized_axes@v0.2`; preset node `mobile` uses `roboca
 | Direction | Port | Data type |
 | --- | --- | --- |
 | Input | `command` | `normalized_axes_command@v0.2` |
+| Input | `twist` | `base_twist_hold_command@v0.2` |
 | Output | `observation` | `pose_state@v0.2` |
 
-Input contains exactly `axes:{x,y,yaw}` and integer `lease_ms` (1–1000, bounded by selected limits). Axes are finite dimensionless controller inputs in `[-1,1]`, not metres or radians. Each command executes one synchronous Gym step; the lease must cover its actual timestep. Output is world-frame position and a unit `xyzw` quaternion with a monotonic sample; no velocity is fabricated.
+`command` contains exactly `axes:{x,y,yaw}` and integer `lease_ms` (1–1000, bounded by selected limits). Axes are finite dimensionless controller inputs in `[-1,1]`, not metres or radians. Each command executes one synchronous Gym step; the lease must cover its actual timestep. Output is world-frame position and a unit `xyzw` quaternion with a monotonic sample; no velocity is fabricated.
 
+The RoboCasa adapter also offers `twist` with `base_twist_hold_command@v0.2`. Commands use `base_link` while pose observations remain world-relative. The qualified PandaOmron controller accepts a planar speed norm up to 1 m/s and absolute yaw rate up to 1.5 rad/s. The worker holds the target across ticks for the supplied lease. When omitted, the hardware uses its 1000 ms default, capped by the selected movement limit. A newer twist replaces it. Zero twist, expiry, or Stop clears the target. A normalized base command clears a held twist and applies for one step.
 
 ## References
 

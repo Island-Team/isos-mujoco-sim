@@ -104,6 +104,10 @@ python3 tests/package_logs.py <check-output-directory>
 
 ## SDK 封装验证
 
+### 接口文档更新，2026 年 12 月 10 日
+
+当前参考页补齐原生机械臂的 `pose` 输入、`end_effector_pose` 输出及 RoboCasa 底盘的 `twist` 输入。封装层使用十五种不同的载荷描述符；下方历史核对保留原源码提交和数量。`python3 tools/check_docs.py --all` 通过（48 页，零失效相对链接），`python3 tests/nodes.py` 通过（20 项），`git diff --check` 通过。补充命令 `<selected-isos>/ei/.venv/bin/python data/test/20261205-hardware-alignment/audit.py --isos-root <selected-isos>` 在已准备、HEAD 为 `d100ff55` 的 IsOS 检出上通过（15 种类型引用、16 个双语 JSON 示例）；该检出有无关的未提交改动，因此这是本地工作区证据。完整命令和输出位于忽略目录 `data/test/20261210-interface-docs/`。没有重跑运行联调或包资格验证。
+
 ### 硬件接口对齐核对，2026 年 12 月 5 日
 
 以明确选定的 IsOS `56b84dcc5df9944f1cee3a894b7e0dc5ab4b3e02` 核对 MuJoCo 源码 `2385390f07c7654fe86b03ba2aa8aa0dba239ede`。硬件 ABI 头文件逐字节一致。七类贡献节点声明通过所选节点 schema；所用十三个数据类型描述符（含仅声明的回执）均能从所选源码的规范目录解析，并通过 `DataTypeRegistry` 组合。相机、底盘、机械臂和夹爪中英文参考页的十六个 JSON 示例均通过 JSON Schema 验证、拒绝额外顶层字段，且双语示例一致。这些检查没有要求修改运行接口。示例通过不代表运行中的插件必定生成或接收相同载荷。
