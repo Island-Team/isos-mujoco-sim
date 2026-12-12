@@ -248,3 +248,27 @@ RoboCasa actuator replies carry the command ID and report acceptance and status 
 The unpublished 0.2.8 candidate advertises `virtual-camera-control-v1` in device-specific `health` only for native `cam-0` and RoboCasa `robocasa/camera/free`. The graph explicitly connects the IsOS camera control node through EOS camera-control ingress to the package camera `control` input. EOS resolves the exact applied camera service endpoint and owns browser session admission, exclusive control, sequence fencing and release. The dedicated camera service owner handles the declared event input; it is not passed to actuator Dispatcher or the generic native-plugin callback. This private route changes only spectator rendering; it does not admit robot commands or advance physics. Agent cameras never advertise the feature.
 
 The request uses the existing framed socket with `version:"2.0.0"`, `id`, `node`, `op:"camera_control"`, current `generation_id`, `session_id` (1–128 UTF-8 bytes), nonnegative safe-integer `sequence`, and `operation:"acquire"|"pose"|"release"`. `pose` additionally requires `position:[x,y,z]` in world metres (each finite and within ±1000), `yaw_deg` (finite, ±360000), and `pitch_deg` (finite, ±89). Yaw zero looks along +X, positive yaw turns toward +Y, and positive pitch looks upward. No roll is applied. Every success returns `accepted:true`, current generation and `position`, `yaw_deg`, `pitch_deg`. Acquire returns the existing camera pose to avoid a jump; release retains the last pose. Stop/run teardown fences the EOS control session. A stale generation, wrong device, invalid operation or out-of-bounds pose is rejected. RoboCasa advertises control only for a selected free camera, updates its cached spectator frame immediately, and restores the shared render camera after each render, including failures. A failed pose render retains the previous acknowledged pose and cached frame.
+
+<a id="node-interface-layer-target"></a>
+
+## Node interface layer target
+
+Target IsOS **0.2.2** and saved graph format **0.2.1**. The first gate is a verified local source package whose manifest, node declarations, payloads and adapter ABI are accepted by that manager. Treat product compatibility, manifest schema, node type, graph format and socket protocol as independent identities. Prove compatibility with the actual verifier before changing a version requirement. Keep published package bytes immutable.
+
+Keep the package node layer small. Use one binding per selected service and device, with typed request and response translation at the existing C++ adapter boundary. Reuse the native service and RoboCasa worker for simulation, device operations and Stop. Keep EOS as the owner of Dispatcher admission, deadlines, receipts and run fencing. IsOS continues to supervise the selected services. The private socket stays owner-only and evaluator data stays on its separate boundary.
+
+| Role | Proposed MuJoCo surface | Return and lifecycle |
+| --- | --- | --- |
+| Publisher | Camera frames and measured base, arm, gripper and torso observations | Emit typed samples with the source clock and sequence. A sample is independent of a command receipt. Stop fences samples from the ended run. |
+| Subscriber | The free-camera control event through the existing EOS camera owner | Consume a typed event. Delivery may acknowledge admission. The camera owner supplies its separately correlated pose reply. |
+| Service | Existing actuator command and arm mode endpoints with explicit request and receipt ports | EOS binds each input to the selected Dispatcher part and returns one typed, correlated receipt. A receipt reports the command outcome at this boundary. Physical effects are verified through observations. |
+| Action | A future bounded multi-step operation, if a product caller needs it | Require an owner-hosted goal ID, optional feedback, result, status, cancellation and Stop proof. Keep actions unavailable in this package until EOS admits a concrete path with those guarantees. |
+
+Roles are composable on one node. Keep the exact type, payload identity, port, carrier and delivery mode at each binding. The existing EOS hardware endpoint route admits Dispatcher-backed services. A declared action or a receipt output alone provides no action runtime.
+
+**Implementation sequence**
+
+1. Inventory the IsOS 0.2.2 manifest and SDK inputs, and record the first rejected field, capability or ABI in a clean package Check. Resolve every incompatibility before claiming support.
+2. Rewrite declarations and adapter entry points around verified service and device bindings. Keep existing graph paths, admitted ports and package pins where their contracts are compatible. Version any incompatible interface explicitly. Align the graph preparation tool with the saved-instance schema and preserve the mapping between hardware IDs and snapshot resource names.
+3. Check both native and RoboCasa package graphs against the exact verified archive. Exercise every contributed device and port, correlated service success and rejection, stale Run and revision, transport failure, and confirmed Stop. Check camera and measured joint observations through their existing owner routes. Preserve the independent Dispatcher check for commands.
+4. If an action is requested later, qualify its owner support separately with duplicate goal IDs, feedback and result correlation, cancellation races, and Stop during execution before advertising it.
