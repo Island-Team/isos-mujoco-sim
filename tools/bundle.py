@@ -268,7 +268,7 @@ def main() -> None:
         "license": "Apache-2.0",
         "contracts": ["mujoco-v2", LINEAGE_CONTRACT, f"isos.package-uuid.{PACKAGE_UUID}"],
         "compatibility": {
-            "isos_min_inclusive": "0.2.3",
+            "isos_min_inclusive": "0.2.2",
             "isos_max_exclusive": "0.3.0",
             "required_owner_capabilities": [
                 {"owner": "isos", "capability": "package-process-v1" if args.version == "0.2.0" else "package-service-v1"},

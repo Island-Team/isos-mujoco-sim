@@ -277,7 +277,7 @@ class NodeContributionTests(unittest.TestCase):
         ])
         receipt = definition["outputs"][-1]
         self.assertEqual((receipt["data_type"], receipt["transport"], receipt["delivery_mode"]),
-                         ("command_receipt@v0.1", "none", "declaration"))
+                         ("command_receipt@v0.2", "none", "declaration"))
     for node_set in contract["node_sets"]:
       for node in node_set["nodes"]:
         profile = node["profile"]

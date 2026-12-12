@@ -4,8 +4,10 @@
 
 This package contributes EOS hardware nodes and two IsOS-supervised services. This page owns package-specific manifest, resource, and configuration rules. [Node groups](node/README.md) own graph-visible ports; [adapter control](core/adapter.md) owns the private socket. General release-manifest admission remains owned by IsOS. Historical process declarations are retained in [changelog](changelog.md).
 
+The [Builder, Applier, and Launcher](architecture.md#deployment-roles) package the services, bind an applied graph, and supervise the running deployment. The [deployment guide](start.md#managed-deployment) covers build, install, Apply, and Run. The candidate version is `0.2.8`, the release manifest schema is `0.2.4`, the saved graph format is `0.2.1`, and the target product is IsOS `0.2.2`.
+
 <a id="mujoco-package-descriptor-and-contributions"></a>
-The current candidate declares each actuator as a service and an observation publisher. Each admitted `command` or arm `mode` call returns a correlated `command_receipt@v0.1` through EOS Dispatcher. The `receipt` port describes the reply type and has no graph transport. A successful write acknowledges the requested control. Use the observation port to measure the resulting state. Cameras publish frames and consume spectator events through the EOS camera owner.
+The current candidate declares each actuator as a service and an observation publisher. Each admitted `command` or arm `mode` call returns a correlated `command_receipt@v0.2` through EOS Dispatcher. The `receipt` port describes the reply type and has no graph transport. A successful write acknowledges the requested control. Use the observation port to measure the resulting state. Cameras publish frames and consume spectator events through the EOS camera owner.
 
 ## MuJoCo package descriptor and contributions
 
@@ -121,7 +123,7 @@ The body preparation tool can emit a complete saved graph instead of a discovery
   --assets /absolute/path/to/robocasa-assets \
   --robot PandaOmron --task CloseFridge --seed 42 \
   --instance primary --robot-id robot --saved-graph \
-  --isos-min 0.2.3 --isos-max 0.2.4 \
+  --isos-min 0.2.2 --isos-max 0.2.3 \
   --output /absolute/path/to/robot.nodes.json
 ```
 

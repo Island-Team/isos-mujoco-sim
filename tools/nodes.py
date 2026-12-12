@@ -225,7 +225,7 @@ def full_hardware_contributions(version: str) -> dict:
           {"name": port["name"], "role": "service", "input": port["name"], "output": "receipt"}
           for port in inputs
         ]
-        outputs.append({"name": "receipt", "data_type": "command_receipt@v0.1",
+        outputs.append({"name": "receipt", "data_type": "command_receipt@v0.2",
                         "required": False, "transport": "none", "delivery_mode": "declaration", "data_class": "event",
                         "description": "Correlated EOS Dispatcher reply to the admitted command"})
     if kind == "camera":

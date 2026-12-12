@@ -189,12 +189,12 @@ RoboCasa 提供三个 RGB 视角：`robot0_agentview_left`、`robot0_agentview_r
 <a id="当前-028-硬件候选"></a>
 ## 当前 0.2.8 硬件候选
 
-当前源码为未发布 `0.2.8` 候选，采用 schema `0.2.1`、`isos_node_v2`、七种硬件类型和两个由 IsOS 监督的服务。精确声明与发布条件见[软件包](package_cn.md)。
+当前源码为未发布 `0.2.8` 候选，采用发行清单模式 `0.2.4`、保存图格式 `0.2.1`、`isos_node_v2`、七种硬件类型和两个由 IsOS 监督的服务。精确声明与发布条件见[软件包](package_cn.md)。
 
 <a id="managed-deployment"></a>
 ## IsOS 部署
 
-先构建并测试，再暂存未发布候选。清单与所有图包锁定必须使用同一精确版本；源码候选不等于已发布版本。
+**Builder（构建器）**。 先构建并测试，再暂存未发布候选。清单与所有图包锁定必须使用同一精确版本；源码候选不等于已发布版本。
 
 ```sh
 export MUJOCO_ROOT=/absolute/path/to/mujoco-3.3.1
@@ -208,7 +208,7 @@ isos pkg configure island/mujoco-sim@0.2.8 --service robocasa
 
 归档名以 `release.json` 的实际声明为准。原生服务需要所选 MuJoCo 安装；RoboCasa 需要配置的 Python 解释器与资产。Apply 前检查并保存包配置。交互式 RoboCasa 配置在路径缺失时提供安装选项；拒绝后仍可手工配置。渲染后端选项和显示要求见 [RoboCasa 服务配置](package_cn.md)。
 
-在 IsOS 选择包的 Native robot 或 RoboCasa robot 节点集。执行器命令输入经过 EOS parts Dispatcher 绑定，并填写相机尺寸。验证图、Apply 修订，再 Run。安装与 Apply 都不启动部署。IsOS 只启动所选服务并将端点传给 EOS；EOS 检查设备健康后才使端口就绪。参见[包声明](package_cn.md)与[节点组](node/README_cn.md)。
+**Applier（应用器）与 Launcher（启动器）**。 在 IsOS 选择包的 Native robot 或 RoboCasa robot 节点集。执行器命令输入经过 EOS parts Dispatcher 绑定，并填写相机尺寸。验证图、Apply 修订，再 Run。安装与 Apply 都不启动部署。IsOS 只启动所选服务并将端点传给 EOS；EOS 检查设备健康后才使端口就绪。参见[包声明](package_cn.md)与[节点组](node/README_cn.md)。
 
 排查前先找到当前运行及其第一条就绪或失败事件。IsOS 将服务 stdout/stderr 捕获为 `package_service_output`；使用运行 ID 和服务实例关联 EOS 记录。进程运行或套接字存在不足以证明设备就绪。修复宿主路径、包字节不匹配或渲染不可用后，再重试准入。
 
