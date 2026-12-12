@@ -87,6 +87,8 @@ The IsOS 0.2.2 manager ran the two-graph `isos pkg check` from [Full interface r
 
 Run `python3 tests/nodes.py` and `python3 tests/robot_graph.py --isos-root <isos-checkout>` to check that the group declarations drive the preset and discovered-graph interfaces. Run `tools/check_sdk.py` with the selected IsOS checkout, EOS binary, and freshly built plugin. Its EOS admission check covers the default actuator inputs, native arm `pose`, RoboCasa arm `mode`, RoboCasa base `twist`, and rejection of a second Dispatcher part claiming the same arm. Use the [full interface replay](#full-interface-replay) to verify runtime behavior and Stop.
 
+On 13 December 2026, all 37 CTests and the SDK check passed, including 36 graph admission cases. IsOS 0.2.2 qualified the exact archive built from source commit `ef6921e` with the native graph and a freshly discovered PandaOmron RoboCasa graph. Both runs confirmed Stop. `tests/package_logs.py` correlated each service readiness record with EOS and the admitted run receipt in the retained logs. Archive SHA-256 is `1f72f313fe5531bcfa3641b37824885a73c4acf3b37edc0124553593373c49af`. Replay evidence is under ignored `data/test/20261213-hardware-node-declarations/`.
+
 <a id="interaction-route-todo"></a>
 ## Interaction route acceptance TODO
 

@@ -85,6 +85,8 @@ python3 tests/package_logs.py <check-output-directory>
 
 运行 `python3 tests/nodes.py` 和 `python3 tests/robot_graph.py --isos-root <isos-checkout>`，检查分组声明是否驱动预设与发现式组图接口。用所选 IsOS 检出目录、EOS 二进制和新构建的插件运行 `tools/check_sdk.py`。EOS 准入检查覆盖默认执行器输入、原生机械臂 `pose`、RoboCasa 机械臂 `mode`、RoboCasa 底盘 `twist`，以及拒绝第二个 Dispatcher 部件绑定同一机械臂。使用[完整接口回放](#完整接口回放)验证运行行为和 Stop。
 
+2026 年 12 月 13 日，全部 37 项 CTest 与 SDK 检查通过，包含 36 项图准入用例。IsOS 0.2.2 使用原生图和新发现的 PandaOmron RoboCasa 图，对源码提交 `ef6921e` 构建的确切归档完成资格验证。两个运行均确认 Stop。`tests/package_logs.py` 在保留日志中将各服务的就绪记录与 EOS 和对应的已准入运行回执关联。归档 SHA-256 为 `1f72f313fe5531bcfa3641b37824885a73c4acf3b37edc0124553593373c49af`。回放证据位于已忽略的 `data/test/20261213-hardware-node-declarations/`。
+
 <a id="interaction-route-todo"></a>
 ## 交互路线验收 TODO
 
