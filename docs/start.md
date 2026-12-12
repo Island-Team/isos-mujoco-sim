@@ -189,12 +189,12 @@ With the checked-in preset, the first command displays 1920×1080 observations i
 <a id="current-028-hardware-candidate"></a>
 ## Current 0.2.8 hardware candidate
 
-The current source is unpublished candidate `0.2.8`, using schema `0.2.1`, `isos_node_v2`, seven hardware types, and two IsOS-supervised services. Exact declarations and publication gates are in [package](package.md).
+The current source is unpublished candidate `0.2.8`, using release manifest schema `0.2.4`, saved graph format `0.2.1`, `isos_node_v2`, seven hardware types, and two IsOS-supervised services. Exact declarations and publication gates are in [package](package.md).
 
 <a id="managed-deployment"></a>
 ## IsOS deployment
 
-Build and test before staging an unpublished candidate. Use the exact version in the manifest and every graph package pin; a source candidate is not a published release.
+**Builder.** Build and test before staging an unpublished candidate. Use the exact version in the manifest and every graph package pin; a source candidate is not a published release.
 
 ```sh
 export MUJOCO_ROOT=/absolute/path/to/mujoco-3.3.1
@@ -208,7 +208,7 @@ isos pkg configure island/mujoco-sim@0.2.8 --service robocasa
 
 Use the archive basename actually declared in `release.json`. The native service needs the selected MuJoCo installation; RoboCasa needs its configured Python interpreter and assets. Review and save package configuration before Apply. Interactive RoboCasa configuration offers setup when paths are absent; declining leaves manual configuration available. For the renderer selection and display requirements, see the [RoboCasa service configuration](package.md).
 
-Select the package's Native robot or RoboCasa robot node set in IsOS. Bind actuator command inputs through an EOS parts Dispatcher and supply the selected camera sizes. Validate the graph, Apply its revision, then Run. Installation and Apply do not start a deployment. IsOS starts only selected services and passes their endpoints to EOS; EOS checks device health before making ports ready. See [package declarations](package.md) and [node groups](node/README.md).
+**Applier and Launcher.** Select the package's Native robot or RoboCasa robot node set in IsOS. Bind actuator command inputs through an EOS parts Dispatcher and supply the selected camera sizes. Validate the graph, Apply its revision, then Run. Installation and Apply do not start a deployment. IsOS starts only selected services and passes their endpoints to EOS; EOS checks device health before making ports ready. See [package declarations](package.md) and [node groups](node/README.md).
 
 Find the current run and its first ready or failure event before debugging. IsOS captures service stdout/stderr as `package_service_output`; correlate these records with EOS using the run ID and service instance. A running process or existing socket does not prove device readiness. Fix missing host paths, incompatible package bytes, or unavailable rendering before retrying admission.
 

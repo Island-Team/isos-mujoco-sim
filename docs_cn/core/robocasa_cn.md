@@ -18,7 +18,7 @@ Python 硬件 API 控制调用方拥有的一个 Gym 环境。打包工作进程
 
 机械臂状态读取真实末端 site 的位置和四元数，转换到声明坐标系；夹爪和躯干读取真实受控关节位置，移动关节使用米、转动关节使用弧度。躯干不再因为上游 Gym 转换器漏掉字段而缺失状态。只渲染显式选中的相机，渲染不推进物理。重复读取保留最近一次成功 reset/step 的 `simulation` 时钟采样时间，不伪造新物理测量。EOS 可在暂停世界使用有界接收新鲜度，不将仿真时钟当作主机时钟。
 
-`tools/robot_graph.py` 从新建的选定环境生成 `{nodes, capabilities, members, robot_manifest, robot_manifest_digest}`。它生成一个全身 Dispatcher、精确硬件绑定、模型动作 schema、坐标系、单位、正方向、控制器缩放与中性动作。可选模式保留在 manifest 中；独立验证前不生成对应 Dispatcher 绑定。`members` 为 EOS 合并状态池标记观测源。它只是准备工具；需与 IsOS/EI session 和池声明组合，审阅后经 IsOS Apply，生成过程不授予动作权限。图中适配器固定 manifest SHA-256，控制器元数据不同会使 readiness 失败，避免陈旧控制说明静默控制不同机器人。改变机器人/控制器后须重新生成。
+`tools/robot_graph.py` 从新建的选定环境生成 `{nodes, capabilities, members, robot_manifest, robot_manifest_digest}`。它生成一个全身 Dispatcher、精确硬件绑定、模型动作 schema、坐标系、单位、正方向、控制器缩放与中性动作。可选模式保留在 manifest 中；独立验证前不生成对应 Dispatcher 绑定。`members` 为 EOS 合并状态池标记观测源。它只是准备工具；需与 IsOS/EI session 和池声明组合，审阅后经 IsOS Apply，生成过程不授予动作权限。图中适配器固定 manifest SHA-256，控制器元数据不同会使 readiness 失败，避免陈旧控制说明静默控制不同机器人。改变机器人/控制器后须重新生成。 `members[].id` 是快照资源名（如 `arm_0`），`members[].hardware_id` 是图中的硬件标识（如 `arm-0`）。控制前置条件使用快照资源名。
 
 ```sh
 PYTHONPATH=. .local/robocasa-venv/bin/python tools/robot_graph.py \

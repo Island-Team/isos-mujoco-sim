@@ -83,15 +83,17 @@ Despite its name, native `opening` does not mean 100 is fully open. It proves ne
 <a id="admission-lifecycle-and-compatibility"></a>
 ## Usage limits
 
+Both presets declare `movement.modes: ["binary"]` with an empty `movement.limits` object. The action accepts `open` and `close`. The preset uses `health_timing.poll_interval_ms=100` and `stale_after_ms=500`.
+
 There are no extra user settings. The adapter requires `service_instance:"native"` and `device_id:"gripper-0"`. Observations are bounded at 50 Hz and 65,536 bytes, not a guaranteed sampling rate. Commands require EOS Dispatcher admission; malformed/out-of-range input or an unavailable service prevents successful execution. Command replies and `observation` are separate; `command_result` is a host callback message, not an authored output port. Stop is a separate lifecycle operation; missing or partial proof remains `unknown`, and an acknowledgment is not Stop proof. See [runtime control](../../../core/adapter.md) for errors and stopping.
 
 Exact packages through `0.2.7` retain old fields, metadata and `state` outputs; `0.2.8` graphs must select `observation` explicitly. This page does not imply candidate publication.
 
 ## RoboCasa differences
 
-The same type's preset node `hand` uses `robocasa/gripper/right-gripper` in service `robocasa`, with the same ports and `action` format. Observation channels are `left_finger` and `right_finger`, measuring slide-joint positions in metres with a monotonic sample. They are not native gripper percentages.
+The same type's preset node `hand` uses `robocasa/gripper/right-gripper` in service `robocasa`, with the same ports and `action` format. Observation channels are `left_finger` and `right_finger`, measuring slide-joint positions in metres with the worker's measurement clock (currently `simulation`). They are not native gripper percentages.
 
 
 ## References
 
-[Ports, settings and presets](../../../../tools/nodes.py) · [Payload validation and output assembly](../../../../src/plugin/node.cpp) · [Service behavior and Stop](../../../core/adapter.md)
+[Ports, settings and presets](../../../../tools/nodes.py) · [Command translation](../../../../src/plugin/node/command.cpp) · [Observation assembly](../../../../src/plugin/node/observation.cpp) · [Service behavior and Stop](../../../core/adapter.md)

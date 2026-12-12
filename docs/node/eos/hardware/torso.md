@@ -33,6 +33,8 @@ Exact pins through `0.2.7` retain their legacy plugin field names, contract meta
 
 ## Carrier, settings, and availability
 
-All ports use the `in_process` carrier. Adapter settings `service_instance` and `device_id` are required strings and must match the verified package and selected device; neither defaults to another service. Camera sizes, cadence, and limits are defined above; actuator limits come from the selected registered profile. Missing settings, unknown types, or an unavailable service block admission or readiness.
+Preset `lift` selects `mujoco-v2` with `adapter.settings.service_instance="robocasa"` and `device_id="robocasa/torso/torso"`. The type has no additional `settings`. The preset enables `movement.modes: ["normalized_axes"]` and sets `movement.limits.max_velocity_lease_ms=1000`, `observation.max_rate_hz=50`, and `observation.max_payload_bytes=65536`. The plugin accepts 1–64 distinct finite measured channels. Channel names are at most 64 bytes. The preset uses `health_timing.poll_interval_ms=100` and `stale_after_ms=500`.
 
-The node type declares no additional authored settings. Its preset hardware profile constrains control limits; adapter binding does not replace Dispatcher admission.
+## References
+
+[Ports, settings and presets](../../../../tools/nodes.py) · [Command translation](../../../../src/plugin/node/command.cpp) · [Observation assembly](../../../../src/plugin/node/observation.cpp) · [Service behavior and Stop](../../../core/adapter.md)

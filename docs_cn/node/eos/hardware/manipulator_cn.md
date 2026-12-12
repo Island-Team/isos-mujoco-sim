@@ -18,7 +18,7 @@
 
 原生 `pose` 输入使用 `end_effector_pose_command@v0.1`。其载荷与开发 HTTP 和 WebSocket 相同，支持 `robot_base` 下的绝对目标和相对于工具坐标系的变换。`end_effector_pose` 输出发布 `pose_state@v0.2`，与关节状态来自同一仿真采样。Dispatcher 部件绑定选择关节或位姿输入。
 
-RoboCasa 节点包含 `command: normalized_axes_command@v0.2`、`mode: control_mode_command@v0.2` 和 `observation: pose_state@v0.2`。命令要求恰好六个 `axes` 名称（`dx`、`dy`、`dz`、`droll`、`dpitch`、`dyaw`）、`[-1,1]` 内有限数值及 1–1000 且不超过所选限制的整数 `lease_ms`。这些是无量纲控制器输入。模式载荷恰好为 `{"mode":"0"}` 或 `{"mode":"1"}`。每条命令执行一个同步 Gym 步。归一化命令的租期必须覆盖实际控制步长，否则在运动前拒绝；这约束仿真时间，不承诺墙钟看门狗。观测报告 `robot_base` 中的末端位置和单位 `xyzw` 四元数，采样使用单调时钟，不伪造关节状态。
+RoboCasa 节点包含 `command: normalized_axes_command@v0.2`、`mode: control_mode_command@v0.2` 和 `observation: pose_state@v0.2`。命令要求恰好六个 `axes` 名称（`dx`、`dy`、`dz`、`droll`、`dpitch`、`dyaw`）、`[-1,1]` 内有限数值及 1–1000 且不超过所选限制的整数 `lease_ms`。这些是无量纲控制器输入。模式载荷恰好为 `{"mode":"0"}` 或 `{"mode":"1"}`。每条命令执行一个同步 Gym 步。归一化命令的租期必须覆盖实际控制步长，否则在运动前拒绝；这约束仿真时间，不承诺墙钟看门狗。观测报告 `robot_base` 中的末端位置和单位 `xyzw` 四元数，样本时间来自工作进程的测量时钟（当前为 `simulation`），不伪造关节状态。
 
 ## 输入 payload
 
@@ -117,6 +117,8 @@ RoboCasa 节点包含 `command: normalized_axes_command@v0.2`、`mode: control_m
 <a id="准入生命周期与兼容性"></a>
 ## 使用限制
 
+原生预设提供 `joint_positions` 和 `end_effector_pose`，设置 `movement.limits.max_joint_position_rad=3.14` 及 `max_end_effector_translation_m=2.0`，同时遵守场景关节范围。`joint_names` 的六关节顺序见命令示例，`frame_id` 为 `robot_base`。RoboCasa 预设启用 `normalized_cartesian`，`max_velocity_lease_ms=1000`。预设读取健康状态的间隔为 `health_timing.poll_interval_ms=100`，超过 `stale_after_ms=500` 后视为过期。
+
 节点无额外用户设置。适配器须提供 `service_instance:"native"`、`device_id:"arm-0"`；观测上限为 50 Hz、65,536 字节，不保证实际采样频率。控制须经 EOS Dispatcher 准入，格式错误、越界或服务不可用时不能成功执行。命令回执与 `observation` 分开；`command_result` 是宿主回调消息，不是可连线输出端口。Stop 是独立生命周期操作，缺失或部分停止证明仍为 `unknown`；回执不等于 Stop 证明。错误码和停止机制见[运行控制](../../../core/adapter_cn.md)。
 
 `0.2.7` 及更早的精确包保留旧字段、元数据和 `state` 输出；`0.2.8` 图须明确选择 `observation`。本页不代表候选包已发布。
@@ -131,8 +133,8 @@ RoboCasa 节点包含 `command: normalized_axes_command@v0.2`、`mode: control_m
 | 输入 | `mode` | `control_mode_command@v0.2` |
 | 输出 | `observation` | `pose_state@v0.2` |
 
-`command` 必须且只能包含 `axes:{dx,dy,dz,droll,dpitch,dyaw}` 和整数 `lease_ms`（1–1000，且不超过所选限制）。轴值为 `[-1,1]` 无量纲有限控制输入。`mode` payload 恰为 `{"mode":"0"}` 或 `{"mode":"1"}`。每条命令执行一个同步 Gym 步，归一化命令租期须覆盖实际步长。每个部件的 Dispatcher 选择 `command` 或 `mode` 中的一个硬件输入，不重复绑定。输出为 `robot_base` 中的末端位置及单位 `xyzw` 四元数，使用单调时钟，不输出伪造的关节状态。
+`command` 必须且只能包含 `axes:{dx,dy,dz,droll,dpitch,dyaw}` 和整数 `lease_ms`（1–1000，且不超过所选限制）。轴值为 `[-1,1]` 无量纲有限控制输入。`mode` payload 恰为 `{"mode":"0"}` 或 `{"mode":"1"}`。每条命令执行一个同步 Gym 步，归一化命令租期须覆盖实际步长。每个部件的 Dispatcher 选择 `command` 或 `mode` 中的一个硬件输入，不重复绑定。输出为 `robot_base` 中的末端位置及单位 `xyzw` 四元数，使用工作进程的测量时钟（当前为 `simulation`），不输出伪造的关节状态。
 
 ## 参考位置
 
-[节点端口、设置与预设](../../../../tools/nodes.py) · [payload 校验与输出组装](../../../../src/plugin/node.cpp) · [服务行为与 Stop](../../../core/adapter_cn.md)
+[节点端口、设置与预设](../../../../tools/nodes.py) · [命令转换](../../../../src/plugin/node/command.cpp) · [观测组装](../../../../src/plugin/node/observation.cpp) · [服务行为与 Stop](../../../core/adapter_cn.md)

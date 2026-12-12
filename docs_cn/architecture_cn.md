@@ -14,6 +14,10 @@
 | RoboCasa 服务 | 拥有一个 Gym 环境，串行处理有界硬件命令，返回 RGB8 相机数据和实测机器人状态，提供绑定运行的 Stop 结果。 |
 | 可信评测器 | 通过独立直接启动边界控制私有评测回合并读取分数。 |
 
+<a id="deployment-roles"></a>
+
+**部署分工**。 [Builder（构建器）](start_cn.md#managed-deployment) 打包服务可执行文件、EOS 插件和清单。 **Applier（应用器）** 执行 `isos graph check` 和 `isos graph apply`，绑定已验证软件包、服务配置与图修订。 **Launcher（启动器）** 通过 `isos run` 启动所选服务，等待 EOS 确认设备就绪，并监督子进程直至 Stop。
+
 图节点选择精确包、适配器、服务实例和设备。IsOS 验证选择并解析私有端点；EOS 只读已应用配置。物理变化前命令依次经过 Dispatcher 准入、适配器验证和服务验证。回复表达命令结果；节点观察有独立发布路径。
 
 原生 `cam-0` 渲染所选原生场景的 JPEG。RoboCasa 私有套接字返回 RGB8，当前适配器将其编码为 JPEG 后输出 `frame`。相机交付序号属于各适配器实例，不证明缓存场景像素发生变化。详见[相机组](node/eos/hardware/camera_cn.md)。

@@ -28,7 +28,7 @@ class SavedGraphTests(unittest.TestCase):
 
     def saved(self, fragment=None, **overrides):
         options = dict(robot_id="test-robot", instance="secondary",
-                       isos_min_inclusive="0.2.3", isos_max_exclusive="0.2.4")
+                       isos_min_inclusive="0.2.2", isos_max_exclusive="0.2.3")
         options.update(overrides)
         return build_saved_graph(fragment or self.fragment(), **options)
 
@@ -50,7 +50,9 @@ class SavedGraphTests(unittest.TestCase):
         registry = graph["robots"]["test-robot"]["hardware"]
         self.assertEqual(registry["gripper-0"]["device_id"], "robocasa/gripper/hand")
         self.assertEqual(registry["camera-0"]["eos_instance"], "secondary")
-        self.assertEqual(fragment["capabilities"]["controls"][0]["prerequisites"], ["gripper-0"])
+        self.assertEqual(fragment["capabilities"]["controls"][0]["prerequisites"], ["gripper_0"])
+        self.assertEqual({member["id"]: member["hardware_id"] for member in fragment["members"]},
+                         {"camera_0": "camera-0", "gripper_0": "gripper-0"})
         for node in graph["nodes"].values():
             if "adapter" in node:
                 self.assertIn(node["hardware_id"], registry)
@@ -64,7 +66,7 @@ class SavedGraphTests(unittest.TestCase):
 
     def test_rejects_bad_identity_version_range_and_instance_mismatch(self):
         for overrides in ({"robot_id": "bad/id"}, {"instance": ""}, {"instance": "primary"},
-                          {"isos_min_inclusive": "0.2"}, {"isos_max_exclusive": "0.2.3"},
+                          {"isos_min_inclusive": "0.2"}, {"isos_max_exclusive": "0.2.2"},
                           {"isos_max_exclusive": "0.1.9"}, {"isos_min_inclusive": "00.2.3"}):
             with self.subTest(overrides=overrides), self.assertRaises(ValueError):
                 self.saved(**overrides)
@@ -80,7 +82,7 @@ class SavedGraphTests(unittest.TestCase):
         if self.contract_root is None:
             self.skipTest("supply --isos-root to check canonical node schema")
         import jsonschema
-        schema = json.loads((self.contract_root / "contract/node/saved-node-instance.schema.json").read_text())
+        schema = json.loads((self.contract_root / "contract/foundation/schemas/graph/saved-node-instance.v3.schema.json").read_text())
         for node in self.saved()["nodes"].values():
             jsonschema.Draft202012Validator(schema).validate(node)
 

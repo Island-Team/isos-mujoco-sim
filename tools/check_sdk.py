@@ -20,7 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def check_declarations(isos_root: Path) -> int:
     """Validate contributed declarations and the exact public hardware ABI."""
-    schema = json.loads((isos_root / "contract/node/node-type.schema.json").read_text())
+    schema_path = isos_root / "contract/foundation/schemas/graph/node-type.v2.schema.json"
+    schema = json.loads(schema_path.read_text())
     validator = jsonschema.validators.validator_for(schema)(schema)
     declarations = contributions()["node_types"]
     for definition in declarations:

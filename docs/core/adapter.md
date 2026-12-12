@@ -248,3 +248,18 @@ RoboCasa actuator replies carry the command ID and report acceptance and status 
 The unpublished 0.2.8 candidate advertises `virtual-camera-control-v1` in device-specific `health` only for native `cam-0` and RoboCasa `robocasa/camera/free`. The graph explicitly connects the IsOS camera control node through EOS camera-control ingress to the package camera `control` input. EOS resolves the exact applied camera service endpoint and owns browser session admission, exclusive control, sequence fencing and release. The dedicated camera service owner handles the declared event input; it is not passed to actuator Dispatcher or the generic native-plugin callback. This private route changes only spectator rendering; it does not admit robot commands or advance physics. Agent cameras never advertise the feature.
 
 The request uses the existing framed socket with `version:"2.0.0"`, `id`, `node`, `op:"camera_control"`, current `generation_id`, `session_id` (1–128 UTF-8 bytes), nonnegative safe-integer `sequence`, and `operation:"acquire"|"pose"|"release"`. `pose` additionally requires `position:[x,y,z]` in world metres (each finite and within ±1000), `yaw_deg` (finite, ±360000), and `pitch_deg` (finite, ±89). Yaw zero looks along +X, positive yaw turns toward +Y, and positive pitch looks upward. No roll is applied. Every success returns `accepted:true`, current generation and `position`, `yaw_deg`, `pitch_deg`. Acquire returns the existing camera pose to avoid a jump; release retains the last pose. Stop/run teardown fences the EOS control session. A stale generation, wrong device, invalid operation or out-of-bounds pose is rejected. RoboCasa advertises control only for a selected free camera, updates its cached spectator frame immediately, and restores the shared render camera after each render, including failures. A failed pose render retains the previous acknowledged pose and cached frame.
+
+<a id="node-interface-layer-target"></a>
+
+## Node interface layer
+
+The [plugin entry point](../../src/plugin/node.cpp) exports the EOS-loaded `isos_node_v2` table and the compatibility `isos_node_v1` table. Each adapter instance binds one selected service and device. Implementation modules in [node/](../../src/plugin/node/) handle binding and health, private framing, observation, command translation, and Stop proof. The [native service adapter](../../src/isos/adapter.cpp) owns the strict socket and stop lane. The [RoboCasa worker](../../tools/robocasa_worker.py) owns its separate service. Native physics and rendering stay in `src/mujoco/`.
+
+| Role | MuJoCo node interface | Result |
+| --- | --- | --- |
+| Publisher | Camera frames and base, arm, gripper, and torso observations | EOS emits typed samples with their source clock and sequence. |
+| Subscriber | The EOS camera owner receives free-camera control events | The owner returns a correlated pose through the existing route. |
+| Service | EOS Dispatcher admits actuator commands and RoboCasa arm-mode calls | EOS returns a correlated `command_receipt@v0.2`. Separate observations measure physical state. |
+| Action | Unavailable | A future route requires EOS support for goals, feedback, results, cancellation, and Stop proof. |
+
+The adapter retains the node ports, device and service identities, and private socket version `2.0.0`. RoboCasa discovery preserves hyphenated hardware IDs and provides the corresponding underscored [snapshot resource names](robocasa.md). See [development verification](../development.md) for the tested boundaries and managed replay evidence.

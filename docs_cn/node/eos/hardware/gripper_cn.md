@@ -83,15 +83,17 @@
 <a id="准入生命周期与兼容性"></a>
 ## 使用限制
 
+原生和 RoboCasa 预设均在 `movement.modes` 中声明 `binary`，`movement.limits` 为空。动作仅接受 `open` 或 `close`。预设读取健康状态的间隔为 `health_timing.poll_interval_ms=100`，超过 `stale_after_ms=500` 后视为过期。
+
 节点无额外用户设置。适配器须提供 `service_instance:"native"`、`device_id:"gripper-0"`；观测上限为 50 Hz、65,536 字节，不保证实际采样频率。控制须经 EOS Dispatcher 准入，格式错误、越界或服务不可用时不能成功执行。命令回执与 `observation` 分开；`command_result` 是宿主回调消息，不是可连线输出端口。Stop 是独立生命周期操作，缺失或部分停止证明仍为 `unknown`；回执不等于 Stop 证明。错误码和停止机制见[运行控制](../../../core/adapter_cn.md)。
 
 `0.2.7` 及更早的精确包保留旧字段、元数据和 `state` 输出；`0.2.8` 图须明确选择 `observation`。本页不代表候选包已发布。
 
 ## RoboCasa 差异
 
-同一节点类型的预设节点 `hand` 使用 `robocasa` 服务的 `robocasa/gripper/right-gripper`，输入输出端口及 `action` 格式相同。观测通道为 `left_finger` 和 `right_finger`，值为米制滑动关节位置，采样使用单调时钟；不能当作原生夹爪百分比。
+同一节点类型的预设节点 `hand` 使用 `robocasa` 服务的 `robocasa/gripper/right-gripper`，输入输出端口及 `action` 格式相同。观测通道为 `left_finger` 和 `right_finger`，值为米制滑动关节位置，样本时间来自工作进程的测量时钟（当前为 `simulation`）；不能当作原生夹爪百分比。
 
 
 ## 参考位置
 
-[节点端口、设置与预设](../../../../tools/nodes.py) · [payload 校验与输出组装](../../../../src/plugin/node.cpp) · [服务行为与 Stop](../../../core/adapter_cn.md)
+[节点端口、设置与预设](../../../../tools/nodes.py) · [命令转换](../../../../src/plugin/node/command.cpp) · [观测组装](../../../../src/plugin/node/observation.cpp) · [服务行为与 Stop](../../../core/adapter_cn.md)

@@ -93,6 +93,8 @@ Output event example: outer `port` identifies the output and `payload` holds its
 
 Apply and Run again after changes. Current camera presets default `observation.max_payload_bytes` to 4 MiB for the complete serialized output. Registration capability ceilings are 12,582,912 bytes for native and 20 MiB for RoboCasa, not default output budgets. Configured frequency does not guarantee actual frame rate; native observation admission is capped at 30 Hz.
 
+The preset uses adapter `mujoco-v2`. Set `adapter.settings.service_instance` to `native` or `robocasa` and select the device through `device_id` or the graph's `hardware_id`. The preset assigns `observation.max_rate_hz=30`. The preset uses `health_timing.poll_interval_ms=100` and `stale_after_ms=500`.
+
 <a id="readiness-and-failure"></a>
 Unavailable service/rendering, invalid frame data or oversized output fails observation. Stop quiesces camera callbacks; it does not prove robot motion has stopped.
 
@@ -111,4 +113,4 @@ Only the free spectator camera accepts `control`; agent cameras are read-only. `
 
 ## References
 
-[Ports, settings and presets](../../../../tools/nodes.py) · [Payload validation and output assembly](../../../../src/plugin/node.cpp) · [Service behavior and Stop](../../../core/adapter.md)
+[Ports, settings and presets](../../../../tools/nodes.py) · [Payload validation and output assembly](../../../../src/plugin/node/observation.cpp) · [Service behavior and Stop](../../../core/adapter.md)

@@ -91,6 +91,8 @@ Commands use `base_link`; observation pose uses `world`, while its linear veloci
 <a id="admission-lifecycle-and-compatibility"></a>
 ## Usage limits
 
+The native preset enables `movement.modes: ["body_velocity"]` with limits `max_linear_m_s=1.0`, `max_angular_rad_s=1.5`, and `max_velocity_lease_ms=1000`. Native commands use `base_link`; observations use world coordinates. The RoboCasa preset enables `normalized_axes` with the same 1000 ms lease cap. For `twist`, select a controller with qualified `body_velocity` support, explicitly enable that mode, set its linear and angular limits, and configure `base_link` as the command frame. The preset uses `health_timing.poll_interval_ms=100` and `stale_after_ms=500`.
+
 There are no extra user settings. The adapter requires `service_instance:"native"` and `device_id:"base-0"`. Observations are bounded at 50 Hz and 65,536 bytes, not a guaranteed sampling rate. Commands require EOS Dispatcher admission; malformed/out-of-range input or an unavailable service prevents successful execution. Command replies and `observation` are separate; `command_result` is a host callback message, not an authored output port. Stop is a separate lifecycle operation; missing or partial proof remains `unknown`, and an acknowledgment is not Stop proof. See [runtime control](../../../core/adapter.md) for errors and stopping.
 
 Exact packages through `0.2.7` retain old fields, metadata and `state` outputs; `0.2.8` graphs must select `observation` explicitly. This page does not imply candidate publication.
@@ -102,11 +104,12 @@ Type `eos.hardware.base.normalized_axes@v0.2`; preset node `mobile` uses `roboca
 | Direction | Port | Data type |
 | --- | --- | --- |
 | Input | `command` | `normalized_axes_command@v0.2` |
+| Input | `twist` | `base_twist_hold_command@v0.2` |
 | Output | `observation` | `pose_state@v0.2` |
 
-Input contains exactly `axes:{x,y,yaw}` and integer `lease_ms` (1–1000, bounded by selected limits). Axes are finite dimensionless controller inputs in `[-1,1]`, not metres or radians. Each command executes one synchronous Gym step; the lease must cover its actual timestep. Output is world-frame position and a unit `xyzw` quaternion with a monotonic sample; no velocity is fabricated.
+Input contains exactly `axes:{x,y,yaw}` and integer `lease_ms` (1–1000, bounded by selected limits). Axes are finite dimensionless controller inputs in `[-1,1]`, not metres or radians. Each command executes one synchronous Gym step; the lease must cover its actual timestep. Output is world-frame position and a unit `xyzw` quaternion with the worker's measurement clock (currently `simulation`); no velocity is fabricated.
 
 
 ## References
 
-[Ports, settings and presets](../../../../tools/nodes.py) · [Payload validation and output assembly](../../../../src/plugin/node.cpp) · [Service behavior and Stop](../../../core/adapter.md)
+[Ports, settings and presets](../../../../tools/nodes.py) · [Command translation](../../../../src/plugin/node/command.cpp) · [Observation assembly](../../../../src/plugin/node/observation.cpp) · [Service behavior and Stop](../../../core/adapter.md)

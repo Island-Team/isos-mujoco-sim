@@ -48,7 +48,7 @@ def graph_for(preset, definitions, command_port=None):
     return {"version": "0.2.1", "robot": {"id": "contract-test", "name": "Contract test"},
             "cores": {"eos": {"layers": {"hardware": {"groups": groups}, "dispatcher": {
                 "groups": {"parts": {"nodes": {"control": {
-                    "id": "control", "node_type": "eos.dispatcher.parts.control@v0.2",
+                    "id": "control", "node_type": "eos.dispatcher.parts.control_event@v0.2",
                     "label": "Control", "settings": {"parts": parts}}}}}}}}}}
 
 

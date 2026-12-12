@@ -42,6 +42,7 @@ def build_graph(manifest: dict, instance: str = "primary", camera_size=(CAMERA_D
         slot = next_slot.get(role, 0)
         next_slot[role] = slot + 1
         hardware_id = f"{role}-{slot}"
+        resource_name = f"{role}_{slot}"
         profile["hardware_id"] = hardware_id
         adapter = profile["adapter"]
         adapter["settings"].pop("device_id", None)
@@ -67,7 +68,8 @@ def build_graph(manifest: dict, instance: str = "primary", camera_size=(CAMERA_D
         if part["can_observe"]:
             if role != "camera":
                 profile["adapter"]["settings"]["frequency_hz"] = 10.0
-            members.append({"id": hardware_id, "node": path, "port": "frame" if role == "camera" else "observation",
+            members.append({"id": resource_name, "hardware_id": hardware_id, "node": path,
+                            "port": "frame" if role == "camera" else "observation",
                             "type_id": {"arm": "pose_state@v0.2", "base": "pose_state@v0.2",
                               "gripper": "gripper_state@v0.2", "torso": "joint_channels@v0.1",
                               "camera": "image_frame@v0.2"}[role],
@@ -81,7 +83,7 @@ def build_graph(manifest: dict, instance: str = "primary", camera_size=(CAMERA_D
                        "schema": part["command_schema"], "description": part["semantics"],
                        "units": part["unit"], "frame": part["frame"],
                        "positive_directions": part["positive_directions"],
-                       "prerequisites": [hardware_id] if part["can_observe"] else []}
+                       "prerequisites": [resource_name] if part["can_observe"] else []}
             if "stop_payload" in part:
                 control["stop_payload"] = part["stop_payload"]
             control["description"] += "; " + part.get("mapping", "") + "; output/actuator bounds=" + json.dumps(

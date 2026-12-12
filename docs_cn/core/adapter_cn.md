@@ -248,3 +248,18 @@ RoboCasa 各执行器的回执均包含命令 ID、是否接受以及命令状�
 未发布的 0.2.8 候选仅在原生 `cam-0` 和 RoboCasa `robocasa/camera/free` 的设备级 `health` 中声明 `virtual-camera-control-v1`。图显式将 IsOS 相机控制节点经 EOS 相机控制 ingress 连接到软件包相机的 `control` 输入。EOS 根据已应用图解析准确的相机服务端点，负责浏览器会话准入、独占控制、序号隔离和释放。专用相机服务 owner 处理声明的事件输入，不交给执行器 Dispatcher 或通用 native-plugin 回调。私有路由只改变旁观渲染，不准入机器人命令或推进物理。Agent 相机不声明此特性。
 
 请求沿用已有帧协议，携带 `version:"2.0.0"`、`id`、`node`、`op:"camera_control"`、当前 `generation_id`、`session_id`（1–128 UTF-8 字节）、非负安全整数 `sequence` 和 `operation:"acquire"|"pose"|"release"`。`pose` 另需世界米制 `position:[x,y,z]`（各分量有限且在 ±1000 内）、`yaw_deg`（有限，±360000）及 `pitch_deg`（有限，±89）。Yaw 为零朝向 +X，正值转向 +Y，正 pitch 朝上，不施加 roll。成功响应均包含 `accepted:true`、当前 generation、`position`、`yaw_deg` 和 `pitch_deg`。Acquire 返回已有位姿以避免跳变；release 保留最后位姿。Stop/运行拆除隔离 EOS 控制会话。过期 generation、错误设备、无效操作和超限位姿被拒绝。RoboCasa 仅为选中的自由相机声明控制能力，立即更新缓存的旁观帧，并在每次渲染（包括失败）后恢复共享渲染相机。位姿渲染失败时保留此前已确认的位姿和缓存帧。
+
+<a id="node-interface-layer-target"></a>
+
+## 节点接口层
+
+[插件入口](../../src/plugin/node.cpp)导出 EOS 加载的 `isos_node_v2` 和兼容的 `isos_node_v1`。每个适配器实例绑定一个已选服务与设备。[node/](../../src/plugin/node/) 中的实现模块分别负责绑定与健康检查、私有帧传输、观测、命令转换和 Stop 证明。[原生服务适配器](../../src/isos/adapter.cpp)继续拥有严格套接字与停止通道，[RoboCasa worker](../../tools/robocasa_worker.py)继续拥有其私有服务。原生物理和渲染仍由 `src/mujoco/` 管理。
+
+| 角色 | MuJoCo 节点接口 | 结果 |
+| --- | --- | --- |
+| 发布者 | 相机画面以及底盘、机械臂、夹爪与躯干观测 | EOS 发送保留源时钟与序列的类型化样本。 |
+| 订阅者 | EOS 相机 owner 接收自由相机控制事件 | owner 通过已有路径返回带关联标识的位姿。 |
+| 服务 | EOS Dispatcher 准入的执行器命令和 RoboCasa 机械臂模式 | EOS 返回关联的 `command_receipt@v0.2`，观测端口独立报告物理状态。 |
+| 动作 | 尚不可用 | 未来启用需要 EOS 支持目标、反馈、结果、取消及 Stop 证明。 |
+
+适配器保留端口、设备与服务身份以及私有套接字版本 `2.0.0`。RoboCasa 发现工具保留有连字符的硬件标识，并提供使用下划线的[快照资源映射](robocasa_cn.md)。[开发指南](../development_cn.md)记录验证边界以及完整托管部署的证据。

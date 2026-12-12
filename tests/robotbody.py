@@ -178,8 +178,9 @@ class BodyTests(unittest.TestCase):
     np.testing.assert_array_equal(env.actions[-1], [0, -1, -1])
     graph = build_graph(body.manifest())
     self.assertEqual(len(graph["capabilities"]["controls"]), 2)
-    torso = next(item for item in graph["members"] if item["id"] == "torso-0")
+    torso = next(item for item in graph["members"] if item["id"] == "torso_0")
     self.assertEqual(torso["type_id"], "joint_channels@v0.1")
+    self.assertEqual(torso["hardware_id"], "torso-0")
     for member in graph["members"]:
       settings = graph["nodes"][member["node"]]["adapter"]["settings"]
       self.assertEqual(settings["frequency_hz"], 10.0)
@@ -200,7 +201,7 @@ class BodyTests(unittest.TestCase):
     self.assertEqual(len(body.manifest()["warnings"]), 1)
     base = next(part for part in body.manifest()["parts"] if part["role"] == "base")
     self.assertFalse(base["can_observe"])
-    self.assertFalse(any(member["id"] == base["id"] for member in build_graph(body.manifest())["members"]))
+    self.assertFalse(any(member["node"] == "eos/primary/hardware/base/mobile-base" for member in build_graph(body.manifest())["members"]))
     body.step()
     self.assertEqual(len(body.manifest()["warnings"]), 1)
 

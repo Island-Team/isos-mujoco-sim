@@ -93,6 +93,8 @@
 
 修改设置后重新 Apply 与 Run。当前相机预设的 `observation.max_payload_bytes` 默认 4 MiB，限制完整序列化输出；注册能力上限为原生 12,582,912 字节、RoboCasa 20 MiB，不是默认输出预算。设置频率不保证实际帧率；原生观测上限为 30 Hz。
 
+预设使用 `mujoco-v2`，`adapter.settings.service_instance` 选择 `native` 或 `robocasa`，设备由 `device_id` 或图中的 `hardware_id` 解析。观测预设上限为 `observation.max_rate_hz=30`。预设读取健康状态的间隔为 `health_timing.poll_interval_ms=100`，超过 `stale_after_ms=500` 后视为过期。
+
 <a id="就绪和失败"></a>
 服务或渲染不可用、数据格式错误或输出超限时观测失败。Stop 停止相机回调，不证明机器人已停止。
 
@@ -111,4 +113,4 @@
 
 ## 参考位置
 
-[节点端口、设置与预设](../../../../tools/nodes.py) · [payload 校验与输出组装](../../../../src/plugin/node.cpp) · [服务行为与 Stop](../../../core/adapter_cn.md)
+[节点端口、设置与预设](../../../../tools/nodes.py) · [payload 校验与输出组装](../../../../src/plugin/node/observation.cpp) · [服务行为与 Stop](../../../core/adapter_cn.md)
