@@ -58,6 +58,8 @@
 
 RoboCasa 启动器通过 `ISOS_PACKAGE_PYTHON` 接收 `host.python_interpreter`，用 `-B` 执行包内 worker。软件包包含 Python 源码，不包含冻结的 Python 二进制文件或 RoboCasa 环境。IsOS 在 Apply 和 Run 校验所选解释器和资源路径；启动器还要求解释器可执行。缺少 Python 模块或环境不兼容时，worker 在健康检查就绪前启动失败。只选原生服务时不要求 Python。
 
+构建器从 [EOS 硬件分组声明](../tools/node/eos/hardware/) 组装节点目录，RoboCasa 组图工具使用同一声明选择观测端口和默认命令输入。设备发现提供可用实例与控制器元数据；Apply 仍由 EOS 验证实际节点、端口与 Dispatcher 绑定。
+
 ## 已验证场景与设备资源
 
 `package-resources.json` 使用 `contract:"isos.package-resources@v1"`、字符串 `schema_version:"0.1.0"` 和必需的 `resources` 数组。资源 ID 是稳定选择器，不是可执行路径或图身份。构建器从已检查的原生场景/设备描述符生成目录；IsOS 在 Run 前验证归档文件与所选资源。
@@ -77,7 +79,7 @@ RoboCasa 启动器通过 `ISOS_PACKAGE_PYTHON` 接收 `host.python_interpreter`�
 
 ## 当前包装器准入（schema 0.2.4）
 
-尚未发布的 0.2.8 候选包使用清单 schema `0.2.4`。软件包保持仅硬件范围：七种 EOS 硬件类型、两组设备预设和两个由 IsOS 监督的服务。图 `0.3.1`、端口载荷与 `isos_node_v2` 独立且不变。软件包没有需要文本编辑器或 Unicode 长度约束的节点字符串设置，因此不声明节点扩展，也不要求 `node-extensions-v1`。场景、任务和种子仍是共享服务配置。
+尚未发布的 0.2.8 候选包使用清单 schema `0.2.4`。软件包保持仅硬件范围：七种 EOS 硬件类型、两组设备预设和两个由 IsOS 监督的服务。图 `0.2.1`、端口载荷与 `isos_node_v2` 独立且不变。软件包没有需要文本编辑器或 Unicode 长度约束的节点字符串设置，因此不声明节点扩展，也不要求 `node-extensions-v1`。场景、任务和种子仍是共享服务配置。
 
 清单在 `contracts` 中声明软件包的固定 UUID。每个归档包含 `package-lineage.json`，其中的 UUID、软件包 ID 和精确版本与清单一致。源码构建在各版本间沿用同一 UUID。Center 登记与发布资格验证各自独立。
 

@@ -3,12 +3,16 @@
 import argparse
 import re
 
+if __package__:
+  from .node.eos import hardware
+else:
+  from node.eos import hardware
+
 
 BACKEND = "eos.process.mujoco.simulator@v0.2"
-CAMERA = "eos.hardware.camera.device@v0.2"
+CAMERA = hardware.CAMERA.id
 PACKAGE_VERSION = "0.2.8"
-CAMERA_DEFAULTS = {"camera_width": 1280, "camera_height": 720,
-                   "jpeg_quality": 80, "capture_frequency_hz": 30}
+CAMERA_DEFAULTS = hardware.CAMERA_DEFAULTS
 
 
 def candidate_version(value: str = "") -> str:
@@ -159,139 +163,58 @@ def contributions(version: str = PACKAGE_VERSION) -> dict:
 def full_hardware_contributions(version: str) -> dict:
   """Package presets contain devices; IsOS activates their service implicitly."""
   package = {"id": "island/mujoco-sim", "version": version}
-  library = "lib/libmujoco-eos-node.so"
-
-  def live_port(name: str, data_type: str, data_class: str) -> dict:
-    return {"name": name, "data_type": data_type, "required": False,
-            "description": f"MuJoCo {name} {data_class}", "transport": "in_process",
-            "delivery_mode": "event", "data_class": data_class,
-            "contract": {"owner": "isos" if standard_hardware(version) and data_class == "command" else "eos",
-                         "id": data_type,
-                         "version": "1.0" if standard_hardware(version) and data_class == "command" else ("0.1" if data_type == "joint_channels@v0.1" else "0.2")}}
-
-  camera_control = {
-    "name": "control", "data_type": "camera_control@v0.1", "required": False,
-    "description": "Admitted spectator pose updates handled by the EOS camera service owner",
-    "transport": "in_process", "delivery_mode": "event", "data_class": "event",
-    "contract": {"owner": "isos", "id": "camera_control@v0.1", "version": "0.1"},
-  }
-  observation = "observation" if standard_hardware(version) else "state"
-  hardware_types = (
-    (CAMERA, "camera", "camera", ["jpeg", "rgb8"], None,
-     [camera_control] if standard_hardware(version) else [],
-     [live_port("frame", "image_frame@v0.2", "image")]),
-    ("eos.hardware.base.device@v0.2", "base", "base", ["body_velocity"],
-     "base_velocity", [live_port("command", "base_twist_command@v0.2", "command")],
-     [live_port(observation, "base_state@v0.2", "observation")]),
-    ("eos.hardware.manipulator.device@v0.2", "manipulator", "manipulator",
-     ["joint_positions"] + (["end_effector_pose"] if standard_hardware(version) else []),
-     "manipulator_joint_and_pose" if standard_hardware(version) else "manipulator_joint_position",
-     [live_port("command", "joint_position_command@v0.2", "command")] +
-     ([live_port("pose", "end_effector_pose_command@v0.1", "command")]
-      if standard_hardware(version) else []),
-     [live_port(observation, "joint_state@v0.2", "observation")] +
-     ([live_port("end_effector_pose", "pose_state@v0.2", "observation")]
-      if standard_hardware(version) else [])),
-    ("eos.hardware.base.normalized_axes@v0.2", "base", "base",
-     ["normalized_axes"] + (["body_velocity"] if standard_hardware(version) else []),
-     "mujoco_base_normalized_and_twist" if standard_hardware(version) else "base_normalized_axes",
-     [live_port("command", "normalized_axes_command@v0.2", "command")] +
-     ([live_port("twist", "base_twist_hold_command@v0.2", "command")] if standard_hardware(version) else []),
-     [live_port(observation, "pose_state@v0.2", "observation")]),
-    ("eos.hardware.manipulator.normalized_cartesian@v0.2", "manipulator", "manipulator",
-     ["normalized_cartesian"], "manipulator_normalized_cartesian",
-     [live_port("command", "normalized_axes_command@v0.2", "command"),
-      live_port("mode", "control_mode_command@v0.2", "command")],
-     [live_port(observation, "pose_state@v0.2", "observation")]),
-    ("eos.hardware.gripper.binary@v0.2", "gripper", "gripper", ["binary"],
-     "gripper_binary", [live_port("command", "gripper_binary_command@v0.2", "command")],
-     [live_port(observation, "gripper_state@v0.2", "observation")]),
-    ("eos.hardware.torso.normalized_axes@v0.2", "torso", "torso", ["normalized_axes"],
-     "torso_normalized_axes", [live_port("command", "normalized_axes_command@v0.2", "command")],
-     [live_port(observation, "joint_channels@v0.1", "observation")] if standard_hardware(version) else []),
-  )
-  definitions = []
-  for type_id, group, kind, capabilities, safety, inputs, outputs in hardware_types:
-    definition = {"id": type_id, "core": "eos", "layer": "hardware", "group": group,
-                  "kind": kind, "lifecycle": "adapter", "capabilities": capabilities,
-                  "description": f"MuJoCo {kind} device adapter", "settings": [],
-                  "inputs": inputs, "outputs": outputs,
-                  "implementation": {"kind": "native_plugin", "abi": "isos_node_v2",
-                                     "library": library}}
-    if standard_hardware(version):
-      definition["interaction_roles"] = ["publisher", "subscriber" if kind == "camera" else "service"]
-      if safety is not None:
-        definition["endpoints"] = [
-          {"name": port["name"], "role": "service", "input": port["name"], "output": "receipt"}
-          for port in inputs
-        ]
-        outputs.append({"name": "receipt", "data_type": "command_receipt@v0.2",
-                        "required": False, "transport": "none", "delivery_mode": "declaration", "data_class": "event",
-                        "description": "Correlated EOS Dispatcher reply to the admitted command"})
-    if kind == "camera":
-      definition["outputs"][0]["frequency_hz"] = 30.0
-    if safety is not None:
-      definition["safety_adapter_type"] = safety
-    if type_id == CAMERA and per_camera_size(version):
-      definition["settings"] = [
-        {"name": name, "data_type": "positive_integer", "required": standard_hardware(version),
-         "min": 64, "max": 2048, "unit": "px",
-         **({"default": CAMERA_DEFAULTS[name]} if standard_hardware(version) else {}),
-         "description": f"Camera {axis} in pixels; takes effect on the next Run"}
-        for name, axis in (("camera_width", "width"), ("camera_height", "height"))]
-    if type_id == CAMERA and standard_hardware(version):
-      definition["settings"] += [
-        {"name": "jpeg_quality", "data_type": "positive_integer", "required": False,
-         "default": CAMERA_DEFAULTS["jpeg_quality"], "min": 1, "max": 100, "description": "JPEG quality; lower values reduce bandwidth"},
-        {"name": "capture_frequency_hz", "data_type": "positive_integer", "required": False,
-         "default": CAMERA_DEFAULTS["capture_frequency_hz"], "min": 1, "max": 60, "unit": "Hz",
-         "description": "EOS camera capture cadence; rendering may run slower"}]
-    definitions.append(definition)
+  standard = standard_hardware(version)
+  camera_sizes = per_camera_size(version)
+  definitions = [
+    hardware.camera_definition(standard, camera_sizes),
+    *(node.definition(standard) for node in hardware.ACTUATOR_TYPES),
+  ]
   native = (
-    ("front", "camera", CAMERA, "cam-0", ["jpeg"], 30.0, 12582912),
-    ("drive", "base", "eos.hardware.base.device@v0.2", "base-0", ["body_velocity"], 50.0, 65536),
-    ("arm", "manipulator", "eos.hardware.manipulator.device@v0.2", "arm-0", ["joint_positions"], 50.0, 65536),
-    ("gripper", "gripper", "eos.hardware.gripper.binary@v0.2", "gripper-0", ["binary"], 50.0, 65536),
+    ("front", hardware.CAMERA, "cam-0", ["jpeg"], 30.0, 12582912),
+    ("drive", hardware.NATIVE_BASE, "base-0", ["body_velocity"], 50.0, 65536),
+    ("arm", hardware.NATIVE_MANIPULATOR, "arm-0", ["joint_positions"], 50.0, 65536),
+    ("gripper", hardware.GRIPPER, "gripper-0", ["binary"], 50.0, 65536),
   )
+  robocasa_camera = ["jpeg"] if robocasa_jpeg(version) else ["rgb8"]
   robocasa = (
-    ("left", "camera", CAMERA, "robocasa/camera/agentview-left", ["jpeg"] if robocasa_jpeg(version) else ["rgb8"], 30.0, 20 * 1024 * 1024),
-    ("right", "camera", CAMERA, "robocasa/camera/agentview-right", ["jpeg"] if robocasa_jpeg(version) else ["rgb8"], 30.0, 20 * 1024 * 1024),
-    ("wrist", "camera", CAMERA, "robocasa/camera/eye-in-hand", ["jpeg"] if robocasa_jpeg(version) else ["rgb8"], 30.0, 20 * 1024 * 1024),
-    ("mobile", "base", "eos.hardware.base.normalized_axes@v0.2", "robocasa/base/mobile-base", ["normalized_axes"], 50.0, 65536),
-    ("right-arm", "manipulator", "eos.hardware.manipulator.normalized_cartesian@v0.2", "robocasa/arm/right-arm", ["normalized_cartesian"], 50.0, 65536),
-    ("hand", "gripper", "eos.hardware.gripper.binary@v0.2", "robocasa/gripper/right-gripper", ["binary"], 50.0, 65536),
-    ("lift", "torso", "eos.hardware.torso.normalized_axes@v0.2", "robocasa/torso/torso", ["normalized_axes"], 50.0, 65536),
+    ("left", hardware.CAMERA, "robocasa/camera/agentview-left", list(robocasa_camera), 30.0, 20 * 1024 * 1024),
+    ("right", hardware.CAMERA, "robocasa/camera/agentview-right", list(robocasa_camera), 30.0, 20 * 1024 * 1024),
+    ("wrist", hardware.CAMERA, "robocasa/camera/eye-in-hand", list(robocasa_camera), 30.0, 20 * 1024 * 1024),
+    ("mobile", hardware.ROBOCASA_BASE, "robocasa/base/mobile-base", ["normalized_axes"], 50.0, 65536),
+    ("right-arm", hardware.ROBOCASA_MANIPULATOR, "robocasa/arm/right-arm", ["normalized_cartesian"], 50.0, 65536),
+    ("hand", hardware.GRIPPER, "robocasa/gripper/right-gripper", ["binary"], 50.0, 65536),
+    ("lift", hardware.TORSO, "robocasa/torso/torso", ["normalized_axes"], 50.0, 65536),
   )
 
-  if standard_hardware(version):
-    robocasa = (("free", "camera", CAMERA, "robocasa/camera/free", ["jpeg"],
+  if standard:
+    robocasa = (("free", hardware.CAMERA, "robocasa/camera/free", ["jpeg"],
                  30.0, 20 * 1024 * 1024),) + robocasa
 
   def profile(ref: str, kind: str, type_id: str, device: str, capabilities: list[str],
               rate: float, size: int, service: str) -> dict:
     item = hardware_profile(ref, type_id, device, f"{service} {kind} device", device,
                             capabilities, device, rate, size, version)
-    if kind == "camera" and standard_hardware(version):
+    if kind == "camera" and standard:
       item["observation"]["max_payload_bytes"] = 4 * 1024 * 1024
     item["package"] = package
     item["references"] = []
     item["adapter"]["settings"] = {"service_instance": service, "device_id": device}
-    if kind == "camera" and per_camera_size(version):
+    if kind == "camera" and camera_sizes:
       item["settings"] = {"camera_width": 1280, "camera_height": 720}
     if kind == "camera":
-      if standard_hardware(version):
+      if standard:
         item["settings"] = dict(CAMERA_DEFAULTS)
       else:
         item["adapter"]["settings"]["frequency_hz"] = rate
     if service == "native" and kind == "manipulator":
       item["joint_names"] = ["shoulder_pan_joint", "shoulder_lift_joint", "elbow_joint",
                              "wrist_1_joint", "wrist_2_joint", "wrist_3_joint"]
-    if standard_hardware(version):
+    if standard:
       if kind == "base":
         item["frame_id"] = "base_link" if service == "native" else "world"
       elif kind == "manipulator":
         item["frame_id"] = "robot_base"
-    if kind == "torso" and not standard_hardware(version):
+    if kind == "torso" and not standard:
       item.pop("observation", None)
     if kind != "camera":
       mode = capabilities[0]
@@ -303,10 +226,10 @@ def full_hardware_contributions(version: str) -> dict:
         "normalized_cartesian": {"max_velocity_lease_ms": 1000},
         "binary": {},
       }[mode]
-      if standard_hardware(version) and mode == "joint_positions":
+      if standard and mode == "joint_positions":
         limits.pop("max_joint_speed_rad_s")
       modes = [mode]
-      if standard_hardware(version) and service == "native" and kind == "manipulator":
+      if standard and service == "native" and kind == "manipulator":
         modes.append("end_effector_pose")
         limits["max_end_effector_translation_m"] = 2.0
         item["capabilities"] = [*item["capabilities"], "end_effector_pose"]
@@ -322,17 +245,14 @@ def full_hardware_contributions(version: str) -> dict:
     }
     return {"id": name, "label": labels[name][0], "description": labels[name][1],
             "parameters": {}, "nodes": [
-      {"ref": ref, "core": "eos", "layer": "hardware", "group": kind,
-       "profile": profile(ref, kind, type_id, device, caps, rate, size, name)}
-      for ref, kind, type_id, device, caps, rate, size in devices]}
+      {"ref": ref, "core": "eos", "layer": "hardware", "group": node_type.group,
+       "profile": profile(ref, node_type.group, node_type.id, device, caps, rate, size, name)}
+      for ref, node_type, device, caps, rate, size in devices]}
 
   return {
     "processes": [],
     "node_types": definitions,
-    "safety_adapters": [{
-      "id": "mujoco_base_normalized_and_twist", "kind": "base",
-      "movement_modes": ["normalized_axes", "body_velocity"], "supports_stop": True,
-    }] if standard_hardware(version) else [],
+    "safety_adapters": [hardware.robocasa_base_safety()] if standard else [],
     "adapter_families": [{
       "id": "mujoco-v2", "device_kinds": ["camera", "base", "manipulator", "gripper", "torso"],
       "transport": "unix_socket",
@@ -344,21 +264,21 @@ def full_hardware_contributions(version: str) -> dict:
        "args": ["--managed-strict-socket", "--v2-socket", "${socket}",
                 "--scene", "${resource.scene.path}"],
        **({"required_node_settings": {CAMERA: ["camera_width", "camera_height"]}}
-          if per_camera_size(version) else {}),
+          if camera_sizes else {}),
        "requirements": [{"path": "${config.host.mujoco_root}/lib/libmujoco.so.3.3.1", "kind": "file"}],
        "environment": [{"name": "LD_LIBRARY_PATH",
                         "value": "${config.host.mujoco_root}/lib"},
                        *([{"name": "ISOS_NATIVE_CAMERA_SIZES", "value": "${selected_nodes.settings_json}"}]
-                         if per_camera_size(version) else [])],
+                         if camera_sizes else [])],
        "resources": [{"setting": "scene", "kind": "scene",
                       "descriptor": "package-resources.json"}],
-       "config_service_type": "native", "node_types": sorted({item[2] for item in native})},
+       "config_service_type": "native", "node_types": sorted({node_type.id for _, node_type, *_ in native})},
       {"id": "robocasa", "entrypoint": "bin/robocasa-worker",
        "args": ["--socket", "${socket}"], "config_service_type": "robocasa",
        "requirements": [{"path": "${config.host.python_interpreter}", "kind": "file"},
                         {"path": "${config.host.robocasa_assets}", "kind": "directory"}],
        **({"required_node_settings": {CAMERA: ["camera_width", "camera_height"]}}
-          if per_camera_size(version) else {}),
+          if camera_sizes else {}),
 
        "environment": [
          {"name": "ISOS_PACKAGE_PYTHON", "value": "${config.host.python_interpreter}"},
@@ -368,12 +288,12 @@ def full_hardware_contributions(version: str) -> dict:
          {"name": "ISOS_ROBOCASA_RENDER_BACKEND", "value": "${config.service.render_backend}"},
          {"name": "ISOS_ROBOCASA_SEED", "value": "${config.service.seed}"},
          *([{"name": "ISOS_ROBOCASA_CAMERA_SIZES", "value": "${selected_nodes.settings_json}"}]
-           if per_camera_size(version) else [
+           if camera_sizes else [
              {"name": "ISOS_ROBOCASA_CAMERA_WIDTH", "value": "${config.service.camera_width}"},
              {"name": "ISOS_ROBOCASA_CAMERA_HEIGHT", "value": "${config.service.camera_height}"}]),
          {"name": "ISOS_PACKAGE_GENERATION", "value": "${generation_id}"},
        ],
-       "node_types": sorted({item[2] for item in robocasa})},
+       "node_types": sorted({node_type.id for _, node_type, *_ in robocasa})},
     ],
     "node_sets": [preset("native", native), preset("robocasa", robocasa)],
   }

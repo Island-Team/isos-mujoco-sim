@@ -13,8 +13,11 @@ This reference describes the source `0.2.8` candidate's native gripper interface
 | --- | --- | --- | --- | --- |
 | Input | `command` | `gripper_binary_command@v0.2` | `command` | `isos` / `1.0` |
 | Output | `observation` | `gripper_state@v0.2` | `observation` | `eos` / `0.2` |
+| Output | `receipt` | `command_receipt@v0.2` | `event` | — |
 
-Both ports declare `in_process` transport, `event` delivery and `required:false`. Optional wiring does not make required fields in a submitted message optional.
+The receipt port declares the type of the correlated service reply.
+
+Live ports declare `in_process` transport, `event` delivery and `required:false`. Optional wiring does not make required fields in a submitted message optional.
 
 ## Input payload
 
@@ -96,4 +99,4 @@ The same type's preset node `hand` uses `robocasa/gripper/right-gripper` in serv
 
 ## References
 
-[Ports, settings and presets](../../../../tools/nodes.py) · [Command translation](../../../../src/plugin/node/command.cpp) · [Observation assembly](../../../../src/plugin/node/observation.cpp) · [Service behavior and Stop](../../../core/adapter.md)
+[Group declaration](../../../../tools/node/eos/hardware/gripper.py) · [Command translation](../../../../src/plugin/node/command.cpp) · [Observation assembly](../../../../src/plugin/node/observation.cpp) · [Service behavior and Stop](../../../core/adapter.md)

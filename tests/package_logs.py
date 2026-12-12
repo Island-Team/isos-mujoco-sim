@@ -18,15 +18,20 @@ def main(root: Path) -> None:
     for graph in sorted(root.glob("graph-*/managed-replay")):
         isos = lines(graph / "isos.jsonl")
         eos = lines(graph / "eos.jsonl")
-        run_ids = {event.get("run_id") for event in isos if event.get("run_id")}
-        assert len(run_ids) == 1, f"{graph}: IsOS run identity missing or mixed"
-        run_id = next(iter(run_ids))
+        # The manager log can also retain bootstrap records, other replay runs,
+        # and the fault-injection attempt. Use the admitted run's own receipts.
+        run_id = json.loads((graph / "run.json").read_text())["run_id"]
+        assert isinstance(run_id, str) and run_id, f"{graph}: missing admitted run ID"
+        stopped = json.loads((graph / "stop.json").read_text())["terminal"]
+        assert stopped["run_id"] == run_id and stopped["outcome"] == "confirmed", (
+            f"{graph}: no confirmed Stop for {run_id}")
         assert any(event.get("run_id") == run_id for event in eos), (
             f"{graph}: EOS records lack IsOS run identity")
-        output = [event for event in isos if event.get("event_code") == "package_service_output"]
+        output = [event for event in isos if event.get("run_id") == run_id
+                  and event.get("event_code") == "package_service_output"]
         assert output, f"{graph}: package service output was not captured"
         for event in output:
-            assert event["core"] == "isos" and event["run_id"] == run_id
+            assert event["core"] == "isos"
             assert event["timestamp"] and event["source"] and event["message"]
             fields = event["fields"]
             assert fields["package"] == "island/mujoco-sim"

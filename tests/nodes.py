@@ -245,7 +245,15 @@ class NodeContributionTests(unittest.TestCase):
   def test_default_candidate_uses_standard_hardware_contracts(self) -> None:
     contract = contributions()
     definitions = {item["id"]: item for item in contract["node_types"]}
-    self.assertEqual(len(definitions), 7)
+    self.assertEqual(set(definitions), {
+      "eos.hardware.camera.device@v0.2",
+      "eos.hardware.base.device@v0.2",
+      "eos.hardware.base.normalized_axes@v0.2",
+      "eos.hardware.manipulator.device@v0.2",
+      "eos.hardware.manipulator.normalized_cartesian@v0.2",
+      "eos.hardware.gripper.binary@v0.2",
+      "eos.hardware.torso.normalized_axes@v0.2",
+    })
     self.assertEqual(contract["processes"], [])
     for definition in definitions.values():
       self.assertEqual(definition["layer"], "hardware")

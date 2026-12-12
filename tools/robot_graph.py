@@ -20,8 +20,16 @@ from tools.robocasa_worker import CAMERA_NODES, create_hardware
 
 
 def build_graph(manifest: dict, instance: str = "primary", camera_size=(CAMERA_DEFAULTS["camera_width"], CAMERA_DEFAULTS["camera_height"])) -> dict:
-    templates = {item["group"]: item["profile"] for group in contributions()["node_sets"]
-                 if group["id"] == "robocasa" for item in group["nodes"]}
+    declaration = contributions()
+    definitions = {node["id"]: node for node in declaration["node_types"]}
+    preset = next(preset for preset in declaration["node_sets"] if preset["id"] == "robocasa")
+    templates = {}
+    for node in preset["nodes"]:
+        group, profile = node["group"], node["profile"]
+        previous = templates.get(group)
+        if previous is not None and previous["node_type"] != profile["node_type"]:
+            raise ValueError(f"RoboCasa preset has multiple node types for discovered group {group}")
+        templates[group] = profile
     encoded = json.dumps(manifest, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
     manifest_digest = hashlib.sha256(encoded).hexdigest()
     prefix = f"eos/{instance}/"
@@ -36,6 +44,7 @@ def build_graph(manifest: dict, instance: str = "primary", camera_size=(CAMERA_D
         name = part["id"].split("/")[-1]
         path = prefix + f"hardware/{group}/{name}"
         profile = deepcopy(templates[group])
+        definition = definitions[profile["node_type"]]
         profile.pop("id", None)
         profile["label"] = name
         profile["description"] = f"Discovered {manifest['robot']} {role}"
@@ -68,18 +77,28 @@ def build_graph(manifest: dict, instance: str = "primary", camera_size=(CAMERA_D
         if part["can_observe"]:
             if role != "camera":
                 profile["adapter"]["settings"]["frequency_hz"] = 10.0
+            # Discovery uses the standard primary output, regardless of port order.
+            output, data_class = ("frame", "image") if role == "camera" else ("observation", "observation")
+            observation = next((port for port in definition["outputs"]
+                                if port["name"] == output and port["data_class"] == data_class), None)
+            if observation is None:
+                raise ValueError(f"{definition['id']} has no observation output for {part['id']}")
             members.append({"id": resource_name, "hardware_id": hardware_id, "node": path,
-                            "port": "frame" if role == "camera" else "observation",
-                            "type_id": {"arm": "pose_state@v0.2", "base": "pose_state@v0.2",
-                              "gripper": "gripper_state@v0.2", "torso": "joint_channels@v0.1",
-                              "camera": "image_frame@v0.2"}[role],
+                            "port": observation["name"], "type_id": observation["data_type"],
                             **({"view_role": part.get("view_role", "agent")} if role == "camera" else {})})
         if part["can_control"]:
+            # Bind only the standard command input. Alternate actuator services
+            # such as mode and twist require a deliberate graph selection.
+            endpoint = next((endpoint for endpoint in definition.get("endpoints", [])
+                             if endpoint["role"] == "service" and endpoint["input"] == "command"), None)
+            if endpoint is None:
+                raise ValueError(f"{definition['id']} has no command service for {part['id']}")
+            command = endpoint["input"]
             port = name.replace("-", "_")
-            bindings.append({"port": port, "hardware_node": path, "hardware_input": "command"})
-            profile["inputs"]["command"] = {"node": dispatcher, "output": port}
+            bindings.append({"port": port, "hardware_node": path, "hardware_input": command})
+            profile["inputs"][command] = {"node": dispatcher, "output": port}
             control = {"id": hardware_id, "part": hardware_id, "node": "eos/" + path.removeprefix(prefix),
-                       "port": "command", "dispatcher": "eos/" + dispatcher.removeprefix(prefix), "part_port": port,
+                       "port": command, "dispatcher": "eos/" + dispatcher.removeprefix(prefix), "part_port": port,
                        "schema": part["command_schema"], "description": part["semantics"],
                        "units": part["unit"], "frame": part["frame"],
                        "positive_directions": part["positive_directions"],
