@@ -91,6 +91,8 @@ RoboCasa 适配器另提供使用 `base_twist_hold_command@v0.2` 的 `twist` 输
 <a id="准入生命周期与兼容性"></a>
 ## 使用限制
 
+原生预设的 `movement.modes` 为 `body_velocity`，`movement.limits` 项为 `max_linear_m_s=1.0`、`max_angular_rad_s=1.5`、`max_velocity_lease_ms=1000`。原生命令使用 `base_link`，观测使用世界坐标。RoboCasa 预设启用 `normalized_axes`，租期上限同为 1000 ms。若接线 `twist`，为已经验证支持该模式的控制器显式启用 `body_velocity`，提供线速度和角速度上限，并将命令帧设为 `base_link`。预设读取健康状态的间隔为 `health_timing.poll_interval_ms=100`，超过 `stale_after_ms=500` 后视为过期。
+
 节点无额外用户设置。适配器须提供 `service_instance:"native"`、`device_id:"base-0"`；观测上限为 50 Hz、65,536 字节，不保证实际采样频率。控制须经 EOS Dispatcher 准入，格式错误、越界或服务不可用时不能成功执行。命令回执与 `observation` 分开；`command_result` 是宿主回调消息，不是可连线输出端口。Stop 是独立生命周期操作，缺失或部分停止证明仍为 `unknown`；回执不等于 Stop 证明。错误码和停止机制见[运行控制](../../../core/adapter_cn.md)。
 
 `0.2.7` 及更早的精确包保留旧字段、元数据和 `state` 输出；`0.2.8` 图须明确选择 `observation`。本页不代表候选包已发布。
@@ -102,11 +104,12 @@ RoboCasa 适配器另提供使用 `base_twist_hold_command@v0.2` 的 `twist` 输
 | 方向 | 端口 | 数据类型 |
 | --- | --- | --- |
 | 输入 | `command` | `normalized_axes_command@v0.2` |
+| 输入 | `twist` | `base_twist_hold_command@v0.2` |
 | 输出 | `observation` | `pose_state@v0.2` |
 
-输入必须且只能包含 `axes:{x,y,yaw}` 和整数 `lease_ms`（1–1000，且不超过所选限制）。轴值为 `[-1,1]` 无量纲有限控制输入，不是米或弧度。每条命令执行一个同步 Gym 步，租期须覆盖实际控制步长。输出为世界坐标系位置和单位 `xyzw` 四元数，采样使用单调时钟；不伪造速度。
+输入必须且只能包含 `axes:{x,y,yaw}` 和整数 `lease_ms`（1–1000，且不超过所选限制）。轴值为 `[-1,1]` 无量纲有限控制输入，不是米或弧度。每条命令执行一个同步 Gym 步，租期须覆盖实际控制步长。输出为世界坐标系位置和单位 `xyzw` 四元数，样本时间来自工作进程的测量时钟（当前为 `simulation`）；不伪造速度。
 
 
 ## 参考位置
 
-[节点端口、设置与预设](../../../../tools/nodes.py) · [payload 校验与输出组装](../../../../src/plugin/node.cpp) · [服务行为与 Stop](../../../core/adapter_cn.md)
+[节点端口、设置与预设](../../../../tools/nodes.py) · [命令转换](../../../../src/plugin/node/command.cpp) · [观测组装](../../../../src/plugin/node/observation.cpp) · [服务行为与 Stop](../../../core/adapter_cn.md)
