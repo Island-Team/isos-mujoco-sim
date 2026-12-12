@@ -66,18 +66,24 @@ ISOS_AETHER_BIN_DIR=<isos-build-directory> isos pkg check \
 python3 tests/package_logs.py <check-output-directory>
 ```
 
-<a id="interaction-route-todo"></a>
 ## IsOS 托管渲染和 Stop 验证
 
 按上文执行完整接口回放。使用 `python3 tests/package_logs.py <check-output>` 核查软件包标准输出时，设置 `ISOS_LOG_DETAIL=verbose`。RoboCasa 图选择 `services.robocasa.render_backend = "glx-software"`，并让 IsOS 能访问 X11 显示。回放对两个后端验证观测、命令接受与拒绝、确认 Stop 和清理服务套接字。
 
 桌面验收使用现有 RoboCasa 图的副本，保留四路 1280 × 720 相机配置。选用候选软件包后，Check 和 Apply 成功，EI 与 EOS 均确认 Run，收到相机帧，且两方均确认 Stop。证据保存在忽略目录 `data/test/current-isos-interfaces/`。
 
+<a id="node-interface-verification"></a>
+
+## 节点接口层验证，2026 年 12 月 12 日
+
+使用 IsOS 0.2.2 构建已提交的 MuJoCo 源码 `a4f53a2`，在隔离目录运行[完整接口回放](#完整接口回放)的双图 `isos pkg check`，并用 `isos pkg verify` 验证该精确归档。两个已保存图均通过 Apply、托管观测/命令和 Stop 验证。 输出位于本地忽略目录 `data/test/20261212-node-interface-layer/`，软件包保持为本地候选。
+
+`cmake --build .local/package-build --target mujoco-eos-node eos-mujoco-sim -j2`、插件/严格套接字/Stop/RoboCasa 相关的 19 项 CTest、软件包归档相关的 3 项 CTest 及原生完整接口脚本通过。以所选 Aether 检出的 Python 运行 `tools/check_sdk.py`，通过 7 项节点声明、28 项 EOS 图准入用例和 15 个 EI 负载描述符的检查。使用同一检出运行 `tests/robot_graph.py --isos-root <aether-checkout>`，通过当前保存节点模式及快照资源映射检查。
+
+<a id="interaction-route-todo"></a>
 ## 交互路线验收 TODO
 
-**目标设计——尚未实现。** 本任务依赖 IsOS 与 EOS 实现版本化交互声明和路线准入。
-
-- [ ] 绑定所有者精确支持的交互声明，不从套接字操作推断角色。
+当前软件包显式声明发布者、订阅者及服务角色，EOS SDK 检查已验证这些声明。以下项目继续跟踪跨归属方的路线验收。
 - [ ] 扩展组合所有者回放，将捕获帧传给已准入订阅路线，并在捕获进行中 Stop。使用 `python3 tests/full_interfaces.py build/eos-mujoco-sim assets/scene.xml data/test/<run-id>/native --gui` 作为现有服务边界基线，再加入所有者路线断言；此基线本身不证明未来路线。
 - [ ] 拒绝不可用服务、过期运行/修订、错误设备、无效帧、阻塞消费者和缺失路线；确认运动仍须 Dispatcher 准入，结果不确定的命令不会换新 ID 重放。
 - [ ] 描述路线已支持前，同步双语文档并保存完整跨所有者证据。

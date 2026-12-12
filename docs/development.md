@@ -68,18 +68,24 @@ ISOS_AETHER_BIN_DIR=<isos-build-directory> isos pkg check \
 python3 tests/package_logs.py <check-output-directory>
 ```
 
-<a id="interaction-route-todo"></a>
 ## IsOS-managed renderer and Stop verification
 
 Use the full interface replay above with `ISOS_LOG_DETAIL=verbose` when checking package stdout via `python3 tests/package_logs.py <check-output>`. For the RoboCasa graph, select `services.robocasa.render_backend = "glx-software"` and launch IsOS with access to the X11 display. The replay exercises observations, accepted and rejected commands, confirmed Stop, and service socket cleanup for both backends.
 
 The desktop acceptance run used a copy of the existing RoboCasa graph with its four 1280 × 720 camera settings. With the candidate package selected, Check and Apply succeeded, EI and EOS acknowledged Run, a camera frame arrived, and both owners confirmed Stop. Evidence is under ignored `data/test/current-isos-interfaces/`.
 
+<a id="node-interface-verification"></a>
+
+## Node interface layer verification, 12 December 2026
+
+The IsOS 0.2.2 manager ran the two-graph `isos pkg check` from [Full interface replay](#full-interface-replay) in an isolated directory against committed MuJoCo source `a4f53a2`. `isos pkg verify` passed for that exact archive. Both saved graphs passed Apply and the managed observation, command, and Stop replays. Evidence stays in ignored `data/test/20261212-node-interface-layer/`. The package remains a local candidate.
+
+`cmake --build .local/package-build --target mujoco-eos-node eos-mujoco-sim -j2`, 19 plugin, strict socket, Stop, and RoboCasa CTests, three package archive CTests, and the native full-interface script passed. With the selected Aether checkout's Python, `tools/check_sdk.py` passed seven node declarations, 28 EOS graph admission cases, and 15 EI payload descriptor checks. `tests/robot_graph.py --isos-root <aether-checkout>` passed the saved node schema and snapshot resource mapping checks.
+
+<a id="interaction-route-todo"></a>
 ## Interaction route acceptance TODO
 
-**Target design — not implemented.** This task depends on IsOS and EOS implementing versioned interaction declarations and route admission.
-
-- [ ] Bind the exact owner-supported interaction declarations without inferring roles from socket operations.
+The package declares publisher, subscriber, and service roles explicitly. The EOS SDK check verifies those declarations. The remaining work tracks composed owner routes.
 - [ ] Extend the composed owner replay to deliver a captured frame through the admitted subscriber route and Stop while capture is pending. Use `python3 tests/full_interfaces.py build/eos-mujoco-sim assets/scene.xml data/test/<run-id>/native --gui` as the existing service-boundary baseline, then add owner-route assertions; this baseline alone does not prove the future route.
 - [ ] Reject unavailable services, stale run/revision, wrong devices, malformed frames, blocked consumers, and missing routes; verify movement still requires Dispatcher admission and uncertain commands are not replayed under new IDs.
 - [ ] Update both languages and save complete cross-owner evidence before describing the route as supported.
