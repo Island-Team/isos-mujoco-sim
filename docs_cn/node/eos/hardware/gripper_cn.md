@@ -13,8 +13,11 @@
 | --- | --- | --- | --- | --- |
 | 输入 | `command` | `gripper_binary_command@v0.2` | `command` | `isos`／`1.0` |
 | 输出 | `observation` | `gripper_state@v0.2` | `observation` | `eos`／`0.2` |
+| 输出 | `receipt` | `command_receipt@v0.2` | `event` | — |
 
-两端口均声明 `in_process` 传输、`event` 交付和 `required:false`。端口连线可选，但已提交消息中的必填字段不能省略。
+回执端口仅声明关联服务回复的类型。
+
+可连线端口声明 `in_process` 传输、`event` 交付和 `required:false`。端口连线可选，但已提交消息中的必填字段不能省略。
 
 ## 输入 payload
 
@@ -96,4 +99,4 @@
 
 ## 参考位置
 
-[节点端口、设置与预设](../../../../tools/nodes.py) · [命令转换](../../../../src/plugin/node/command.cpp) · [观测组装](../../../../src/plugin/node/observation.cpp) · [服务行为与 Stop](../../../core/adapter_cn.md)
+[分组声明](../../../../tools/node/eos/hardware/gripper.py) · [命令转换](../../../../src/plugin/node/command.cpp) · [观测组装](../../../../src/plugin/node/observation.cpp) · [服务行为与 Stop](../../../core/adapter_cn.md)

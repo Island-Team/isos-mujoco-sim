@@ -113,4 +113,4 @@
 
 ## 参考位置
 
-[节点端口、设置与预设](../../../../tools/nodes.py) · [payload 校验与输出组装](../../../../src/plugin/node/observation.cpp) · [服务行为与 Stop](../../../core/adapter_cn.md)
+[分组声明](../../../../tools/node/eos/hardware/camera.py) · [payload 校验与输出组装](../../../../src/plugin/node/observation.cpp) · [服务行为与 Stop](../../../core/adapter_cn.md)

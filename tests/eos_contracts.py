@@ -41,6 +41,11 @@ def graph_for(preset, definitions, command_port=None):
         if not inputs:
             continue
         command = next((port for port in inputs if port["name"] == command_port), inputs[0])
+        if command["name"] == "twist":
+            node["frame_id"] = "base_link"
+            node["capabilities"] = list(dict.fromkeys([*node["capabilities"], "body_velocity"]))
+            node["movement"]["modes"].append("body_velocity")
+            node["movement"]["limits"].update(max_linear_m_s=1.0, max_angular_rad_s=1.5)
         port_name = node["id"]
         parts.append({"port": port_name, "hardware_node": f"eos/hardware/{group}/{node['id']}",
                       "hardware_input": command["name"]})
@@ -109,7 +114,8 @@ def main():
 
         count = 0
         for preset in current["node_sets"]:
-            for port in (None, "mode" if preset["id"] == "robocasa" else "pose"):
+            ports = (None, "mode", "twist") if preset["id"] == "robocasa" else (None, "pose")
+            for port in ports:
                 name = preset["id"] + (f"-{port}" if port else "")
                 graph = graph_for(preset, definitions, port)
                 path = output / f"{name}.json"
@@ -149,18 +155,33 @@ def main():
                 invoke(name + "-bypass", ["validate", "--file", str(bypass_path)], False)
                 count += 1
 
+        native = next(preset for preset in current["node_sets"] if preset["id"] == "native")
+        duplicate = graph_for(native, definitions)
+        layers = duplicate["cores"]["eos"]["layers"]
+        bindings = layers["dispatcher"]["groups"]["parts"]["nodes"]["control"]["settings"]["parts"]
+        arm_binding = next(binding for binding in bindings if binding["hardware_node"].endswith("/arm"))
+        bindings.append({**arm_binding, "port": "arm_pose", "hardware_input": "pose"})
+        arm = layers["hardware"]["groups"]["manipulator"]["nodes"]["arm"]
+        arm["inputs"]["pose"] = {"node": "eos/dispatcher/parts/control", "output": "arm_pose"}
+        duplicate_path = output / "native-double-bound-arm.json"
+        write_json(duplicate_path, duplicate)
+        invoke("native-double-bound-arm", ["validate", "--file", str(duplicate_path)], False)
+        count += 1
+
         sample = {"clock": "simulation", "source_time_ns": 1, "sequence": 1, "frame_id": "world"}
         payloads = {
             "camera_control@v0.1": {"operation": "pose", "session_id": "camera-test", "sequence": 1,
                                     "position": [1, 2, 3], "yaw_deg": 45, "pitch_deg": -20},
             "base_twist_command@v0.2": {"frame_id": "base_link", "vx_m_s": .1, "vy_m_s": 0,
                                         "yaw_rate_rad_s": 0, "lease_ms": 100},
+            "base_twist_hold_command@v0.2": {"frame_id": "base_link", "vx_m_s": .1,
+                                             "vy_m_s": 0, "yaw_rate_rad_s": 0},
             "end_effector_pose_command@v0.1": {
                 "reference": "absolute", "frame_id": "robot_base", "position_m": [0, 0, .4],
                 "orientation_quat_xyzw": [0, 0, 0, 1]},
             "joint_position_command@v0.2": {"joint_names": ["joint"], "position_rad": [.1]},
             "normalized_axes_command@v0.2": {"axes": {"lift": .2}, "lease_ms": 100},
-            "control_mode_command@v0.2": {"mode": "delta"},
+            "control_mode_command@v0.2": {"mode": "0"},
             "gripper_binary_command@v0.2": {"action": "close"},
             "base_state@v0.2": {"sample": sample, "x_m": 0, "y_m": 0, "yaw_rad": 0,
                                 "vx_m_s": 0, "vy_m_s": 0, "yaw_rate_rad_s": 0},

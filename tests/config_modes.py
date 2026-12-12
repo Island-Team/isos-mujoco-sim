@@ -32,6 +32,8 @@ class ConfigModeTests(unittest.TestCase):
             target = self.root / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / name, target)
+        shutil.copytree(ROOT / "tools/node", self.root / "tools/node",
+                        ignore=shutil.ignore_patterns("__pycache__"))
 
     def test_package_config_change_does_not_change_development_selection(self) -> None:
         before = subprocess.run(

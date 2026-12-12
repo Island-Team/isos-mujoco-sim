@@ -12,6 +12,8 @@
 
 节点通过 `observation` 输出真实躯干关节状态 `joint_channels@v0.1`。输出包含 joint-local 坐标系中的样本元数据和 `channels`。每个通道包含实际关节 `name`、有限 `value` 和 `unit`（移动关节为 `m`，转动关节为 `rad`）。缺失测量保持不可用。端口契约为 `{owner:"eos",id:"joint_channels@v0.1",version:"0.1"}`，使用硬件 profile 的频率及字节上限。私有 `command_result` 回执由宿主接收。
 
+`receipt: command_receipt@v0.2` 仅声明关联服务回复，`observation` 提供实测关节数据。
+
 <a id="命令载荷示例"></a>
 ### 命令载荷示例
 
@@ -37,4 +39,4 @@ EOS 校验运行、精确软件包及所选部件，再由 Dispatcher 放行类�
 
 ## 参考位置
 
-[节点端口、设置与预设](../../../../tools/nodes.py) · [命令转换](../../../../src/plugin/node/command.cpp) · [观测组装](../../../../src/plugin/node/observation.cpp) · [服务行为与 Stop](../../../core/adapter_cn.md)
+[分组声明](../../../../tools/node/eos/hardware/torso.py) · [命令转换](../../../../src/plugin/node/command.cpp) · [观测组装](../../../../src/plugin/node/observation.cpp) · [服务行为与 Stop](../../../core/adapter_cn.md)

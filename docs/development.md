@@ -82,6 +82,11 @@ The IsOS 0.2.2 manager ran the two-graph `isos pkg check` from [Full interface r
 
 `cmake --build .local/package-build --target mujoco-eos-node eos-mujoco-sim -j2`, 19 plugin, strict socket, Stop, and RoboCasa CTests, three package archive CTests, and the native full-interface script passed. With the selected Aether checkout's Python, `tools/check_sdk.py` passed seven node declarations, 28 EOS graph admission cases, and 15 EI payload descriptor checks. `tests/robot_graph.py --isos-root <aether-checkout>` passed the saved node schema and snapshot resource mapping checks.
 
+<a id="hardware-declaration-verification"></a>
+## Hardware declaration verification
+
+Run `python3 tests/nodes.py` and `python3 tests/robot_graph.py --isos-root <isos-checkout>` to check that the group declarations drive the preset and discovered-graph interfaces. Run `tools/check_sdk.py` with the selected IsOS checkout, EOS binary, and freshly built plugin. Its EOS admission check covers the default actuator inputs, native arm `pose`, RoboCasa arm `mode`, RoboCasa base `twist`, and rejection of a second Dispatcher part claiming the same arm. Use the [full interface replay](#full-interface-replay) to verify runtime behavior and Stop.
+
 <a id="interaction-route-todo"></a>
 ## Interaction route acceptance TODO
 

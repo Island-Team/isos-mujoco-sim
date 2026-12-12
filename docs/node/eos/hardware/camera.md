@@ -113,4 +113,4 @@ Only the free spectator camera accepts `control`; agent cameras are read-only. `
 
 ## References
 
-[Ports, settings and presets](../../../../tools/nodes.py) · [Payload validation and output assembly](../../../../src/plugin/node/observation.cpp) · [Service behavior and Stop](../../../core/adapter.md)
+[Group declaration](../../../../tools/node/eos/hardware/camera.py) · [Payload validation and output assembly](../../../../src/plugin/node/observation.cpp) · [Service behavior and Stop](../../../core/adapter.md)

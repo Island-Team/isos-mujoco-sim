@@ -13,10 +13,13 @@
 | --- | --- | --- | --- | --- |
 | 输入 | `command` | `base_twist_command@v0.2` | `command` | `isos`／`1.0` |
 | 输出 | `observation` | `base_state@v0.2` | `observation` | `eos`／`0.2` |
+| 输出 | `receipt` | `command_receipt@v0.2` | `event` | — |
+
+回执端口仅声明关联服务回复的类型。
 
 RoboCasa 适配器另提供使用 `base_twist_hold_command@v0.2` 的 `twist` 输入。命令坐标系为 `base_link`，位姿观测仍使用世界坐标系。已验证的 PandaOmron 控制器允许平面速度模长不超过 1 m/s，偏航角速度绝对值不超过 1.5 rad/s。工作进程在租约内跨步保持目标。省略租约时使用硬件默认的 1000 ms，并受所选运动限制约束。后续速度命令替换目标，零速度、租约到期或 Stop 清除目标。归一化底盘命令清除保持的速度目标，并执行一步。
 
-两端口均声明 `in_process` 传输、`event` 交付和 `required:false`。端口连线可选，但已提交消息中的必填字段不能省略。
+可连线端口声明 `in_process` 传输、`event` 交付和 `required:false`。端口连线可选，但已提交消息中的必填字段不能省略。
 
 ## 输入 payload
 
@@ -106,10 +109,11 @@ RoboCasa 适配器另提供使用 `base_twist_hold_command@v0.2` 的 `twist` 输
 | 输入 | `command` | `normalized_axes_command@v0.2` |
 | 输入 | `twist` | `base_twist_hold_command@v0.2` |
 | 输出 | `observation` | `pose_state@v0.2` |
+| 输出（仅声明） | `receipt` | `command_receipt@v0.2` |
 
 输入必须且只能包含 `axes:{x,y,yaw}` 和整数 `lease_ms`（1–1000，且不超过所选限制）。轴值为 `[-1,1]` 无量纲有限控制输入，不是米或弧度。每条命令执行一个同步 Gym 步，租期须覆盖实际控制步长。输出为世界坐标系位置和单位 `xyzw` 四元数，样本时间来自工作进程的测量时钟（当前为 `simulation`）；不伪造速度。
 
 
 ## 参考位置
 
-[节点端口、设置与预设](../../../../tools/nodes.py) · [命令转换](../../../../src/plugin/node/command.cpp) · [观测组装](../../../../src/plugin/node/observation.cpp) · [服务行为与 Stop](../../../core/adapter_cn.md)
+[分组声明](../../../../tools/node/eos/hardware/base.py) · [命令转换](../../../../src/plugin/node/command.cpp) · [观测组装](../../../../src/plugin/node/observation.cpp) · [服务行为与 Stop](../../../core/adapter_cn.md)

@@ -8,9 +8,11 @@ from pathlib import Path
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from tools.nodes import contributions
 from tools.robot_graph import build_graph, build_saved_graph
 
 
@@ -63,6 +65,33 @@ class SavedGraphTests(unittest.TestCase):
                          "eos/secondary/hardware/gripper/hand")
         graph["nodes"].clear()
         self.assertEqual(fragment, before)
+
+    def test_discovery_selects_standard_primary_ports_regardless_of_declaration_order(self):
+        declaration = contributions()
+        gripper = next(node for node in declaration["node_types"] if node["kind"] == "gripper")
+        gripper["endpoints"].insert(0, {"role": "service", "input": "alternate"})
+        gripper["outputs"][0]["data_type"] = "joint_channels@v0.1"
+        gripper["outputs"].insert(0, {"name": "alternate", "data_class": "observation"})
+        with patch("tools.robot_graph.contributions", return_value=declaration):
+            fragment = self.fragment()
+
+        node = fragment["nodes"]["eos/secondary/hardware/gripper/hand"]
+        dispatcher = fragment["nodes"]["eos/secondary/dispatcher/parts/control"]
+        self.assertEqual(node["inputs"], {
+            "command": {"node": "eos/secondary/dispatcher/parts/control", "output": "hand"},
+        })
+        self.assertEqual(dispatcher["settings"]["parts"][0]["hardware_input"], "command")
+        self.assertEqual(fragment["capabilities"]["controls"][0]["port"], "command")
+        member = next(member for member in fragment["members"] if member["hardware_id"] == "gripper-0")
+        self.assertEqual((member["port"], member["type_id"]), ("observation", "joint_channels@v0.1"))
+
+    def test_discovery_rejects_ambiguous_types_in_one_hardware_group(self):
+        declaration = contributions()
+        preset = next(group for group in declaration["node_sets"] if group["id"] == "robocasa")
+        preset["nodes"][0]["profile"]["node_type"] = "eos.hardware.camera.other@v0.2"
+        with patch("tools.robot_graph.contributions", return_value=declaration):
+            with self.assertRaisesRegex(ValueError, "multiple node types for discovered group camera"):
+                self.fragment()
 
     def test_rejects_bad_identity_version_range_and_instance_mismatch(self):
         for overrides in ({"robot_id": "bad/id"}, {"instance": ""}, {"instance": "primary"},

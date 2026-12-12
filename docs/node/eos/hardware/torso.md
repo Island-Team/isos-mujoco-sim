@@ -12,6 +12,8 @@ The optional `command` input uses `normalized_axes_command@v0.2`. The payload re
 
 The `observation` output uses `joint_channels@v0.1`: the standard sample metadata plus `channels` containing actual joint `name`, finite `value`, and `unit` (`m` for prismatic or `rad` for hinge). It reads the selected controller's real joint position; absent or unsupported measurements remain unavailable. The port contract is `{owner:"eos",id:"joint_channels@v0.1",version:"0.1"}`. It shares the hardware profile observation rate and payload bounds. Its frame is joint-local. Its private `command_result` acknowledgment is returned to the owner, outside graph routing.
 
+`receipt: command_receipt@v0.2` declares the correlated service reply. The measured joint channels come from `observation`.
+
 <a id="command-payload-example"></a>
 ### Command payload example
 
@@ -37,4 +39,4 @@ Preset `lift` selects `mujoco-v2` with `adapter.settings.service_instance="roboc
 
 ## References
 
-[Ports, settings and presets](../../../../tools/nodes.py) · [Command translation](../../../../src/plugin/node/command.cpp) · [Observation assembly](../../../../src/plugin/node/observation.cpp) · [Service behavior and Stop](../../../core/adapter.md)
+[Group declaration](../../../../tools/node/eos/hardware/torso.py) · [Command translation](../../../../src/plugin/node/command.cpp) · [Observation assembly](../../../../src/plugin/node/observation.cpp) · [Service behavior and Stop](../../../core/adapter.md)
