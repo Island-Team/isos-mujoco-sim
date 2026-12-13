@@ -10,6 +10,8 @@ The managed worker now constructs the raw RoboCasa environment with `[services.r
 
 The managed worker schedules idle control steps with the local monotonic clock at the declared Gym control period. An accepted command applies once and restarts the interval from that step. Idle steps use neutral motion and retained gripper and mode inputs. Late ticks do not replay elapsed steps. Simulation time remains the source for measurements. Stop or a step failure disables idle stepping. The direct Python API supports manually driven steps.
 
+The [managed worker source](../../tools/robocasa_worker.py) owns the idle schedule. Select the RoboCasa service and its device adapters in the IsOS graph to use that schedule.
+
 Clock verification passed 17 worker tests with `python3 tests/robocasaworker.py` and 12 body tests with `PYTHONPATH=. .local/robocasa-venv/bin/python tests/robotbody.py`. Logs are under `data/test/robocasa-clock/`.
 
 Discovery reads the actual composite controller's action slices, controller class, normalized input and physical output scales, command frame, robot joint names/types/local axes, and available cameras. The private read-only `manifest` operation and startup `robot_manifest` log expose this bounded robot metadata, with no task reward, success, objects, or benchmark truth. Every accepted motion advances exactly one actual environment control step. Leases must cover that step; the manifest records `command_step_ms` (50 ms for the verified PandaOmron).
