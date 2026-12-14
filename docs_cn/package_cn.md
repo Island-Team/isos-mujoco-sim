@@ -4,7 +4,7 @@
 
 本包贡献 EOS 硬件节点和两个由 IsOS 监督的服务。本页拥有包专属清单、资源及配置规则。[节点组](node/README_cn.md)拥有图端口；[适配器控制](core/adapter_cn.md)拥有私有套接字。通用发布清单准入仍由 IsOS 拥有。历史进程声明保留在[变更记录](changelog_cn.md)。
 
-[Builder、Applier 和 Launcher](architecture_cn.md#deployment-roles) 分别负责打包、应用图配置和监督运行。[部署指南](start_cn.md#managed-deployment)提供构建、安装、Apply 和 Run 步骤。候选包版本为 `0.2.8`，发行清单模式为 `0.2.4`，保存图格式为 `0.2.1`，目标产品为 IsOS `0.2.2`。
+[Builder、Applier 和 Launcher](architecture_cn.md#deployment-roles) 分别负责打包、应用图配置和监督运行。[部署指南](start_cn.md#managed-deployment)提供构建、安装、Apply 和 Run 步骤。候选包版本为 `0.2.8`，发行清单模式为 `0.2.4`，保存图格式为 `0.2.2`，目标产品为 IsOS `0.2.2`。
 
 <a id="mujoco-包描述符与节点声明"></a>
 当前候选版本将各执行器声明为服务和观测发布者。EOS Dispatcher 为通过准入的 `command` 或机械臂 `mode` 调用返回关联的 `command_receipt@v0.2`。仅用于声明的 `receipt` 端口描述回复类型，无图传输。写入成功表示控制请求得到确认；实际状态可通过观测端口测量。相机发布图像帧，并通过 EOS 相机所有者接收旁观事件。
@@ -79,7 +79,7 @@ RoboCasa 启动器通过 `ISOS_PACKAGE_PYTHON` 接收 `host.python_interpreter`�
 
 ## 当前包装器准入（schema 0.2.4）
 
-尚未发布的 0.2.8 候选包使用清单 schema `0.2.4`。软件包保持仅硬件范围：七种 EOS 硬件类型、两组设备预设和两个由 IsOS 监督的服务。图 `0.2.1`、端口载荷与 `isos_node_v2` 独立且不变。软件包没有需要文本编辑器或 Unicode 长度约束的节点字符串设置，因此不声明节点扩展，也不要求 `node-extensions-v1`。场景、任务和种子仍是共享服务配置。
+尚未发布的 0.2.8 候选包使用清单 schema `0.2.4`。软件包保持仅硬件范围：七种 EOS 硬件类型、两组设备预设和两个由 IsOS 监督的服务。本体准备工具生成 `0.2.2` 格式的图。端口载荷与 `isos_node_v2` 保持现有版本。软件包没有需要文本编辑器或 Unicode 长度约束的节点字符串设置，因此不声明节点扩展，也不要求 `node-extensions-v1`。场景、任务和种子仍是共享服务配置。
 
 清单在 `contracts` 中声明软件包的固定 UUID。每个归档包含 `package-lineage.json`，其中的 UUID、软件包 ID 和精确版本与清单一致。源码构建在各版本间沿用同一 UUID。Center 登记与发布资格验证各自独立。
 
@@ -131,4 +131,4 @@ ISOS_SDK=/absolute/path/to/isos-p
   --output /absolute/path/to/robot.nodes.json
 ```
 
-该操作创建并关闭私有发现回合。保存图包含机器人/实例映射、精确包依赖及发现的硬件与支持事件 ID 的 Dispatcher 节点。节点引用机器人范围内的 `hardware_id`，机器人注册表保存 Apply 使用的软件包、服务与设备选择器；观测成员和控制前置条件使用相同标识。保存图不包含仅用于发现的模型控制与清单元数据；省略 `--saved-graph` 可保留供模型配置使用的片段。审查图、安装固定版本包并配置服务后，通过 IsOS 验证、Apply、Run 并确认 Stop。生成图不会安装包或准入运动。
+该操作创建并关闭私有发现回合。保存图包含一条机器人记录、一个具名 EOS 实例、精确包依赖及发现的硬件与支持事件 ID 的 Dispatcher 节点。节点引用机器人范围内的 `hardware_id`，机器人注册表保存 Apply 使用的软件包、服务与设备选择器；观测成员和控制前置条件使用相同标识。保存图不包含仅用于发现的模型控制与清单元数据；省略 `--saved-graph` 可保留供模型配置使用的片段。审查图、安装固定版本包并配置服务后，通过 IsOS 验证、Apply、Run 并确认 Stop。生成图不会安装包或准入运动。

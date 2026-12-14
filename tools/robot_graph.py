@@ -141,10 +141,10 @@ def build_saved_graph(fragment: dict, *, robot_id: str, instance: str,
         raise ValueError("fragment nodes must belong to the selected EOS instance")
     package = fragment["package"]
     return {
-        "version": "0.2.1",
-        "robots": {robot_id: {"name": fragment["robot_manifest"]["robot"],
-                              "hardware": deepcopy(fragment.get("hardware", {}))}},
-        "eos_instances": {instance: {"robot_id": robot_id}},
+        "version": "0.2.2",
+        "robot": {"id": robot_id, "name": fragment["robot_manifest"]["robot"],
+                  "hardware": deepcopy(fragment.get("hardware", {}))},
+        "eos_instances": {instance: {}},
         "requirements": {
             "isos_min_inclusive": isos_min_inclusive,
             "isos_max_exclusive": isos_max_exclusive,
