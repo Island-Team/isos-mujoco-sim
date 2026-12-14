@@ -14,6 +14,7 @@ int32_t create(const std::uint8_t* config, std::size_t length, const isos_node_h
     auto node = bind(config, length);
     if (!node) return -1;
     node->emit = host->emit;
+    node->log = host->log;
     node->host_context = host->context;
     *out = node.release();
     return 0;
@@ -81,6 +82,7 @@ int32_t create_v2(const std::uint8_t* config, std::size_t length, const isos_nod
     handle->node = bind(config, length);
     if (!handle->node) return -1;
     handle->node->emit = host->emit;
+    handle->node->log = host->log;
     handle->node->host_context = host->context;
     *out = handle.release();
     return 0;

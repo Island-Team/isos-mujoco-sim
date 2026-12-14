@@ -2,7 +2,7 @@
 
 本包提供原生 MuJoCo 与 RoboCasa 硬件服务。IsOS 验证和配置包、Apply 图并监督所选服务；EOS 拥有机器人命令准入、设备健康和 Stop 证明。评测真值仅供可信评测器使用。
 
-[English](README.md) · [文档](docs_cn/README_cn.md) · [详细开始指南](docs_cn/start_cn.md) · [节点组](docs_cn/node/README_cn.md)
+[English](README.md), [文档](docs_cn/README_cn.md)
 
 ## 快速开始
 

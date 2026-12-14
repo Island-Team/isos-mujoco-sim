@@ -1,10 +1,9 @@
 # Native simulator and retained RPC
 
-[中文](../../docs_cn/core/native_cn.md) · [Docs](../README.md)
+[中文](../../docs_cn/core/native_cn.md), [Docs](../README.md)
 
 The native engine loads package-owned MJCF, resets deterministically, steps physics, renders observations, and computes evaluator-only truth. The retained gRPC route below is available only on direct launches; managed services use [adapter control](adapter.md).
 
-<a id="mujoco-core-design"></a>
 ## MuJoCo core design
 
 The simulator core owns scene loading, deterministic reset, physics, rendering, and private benchmark scoring. IsOS verifies and configures an exact package service; EOS manages robot-side admission, health, and Stop. Native and RoboCasa services supply device data through private endpoints without exposing benchmark ground truth.
@@ -18,8 +17,6 @@ On 2026-11-29, `cmake --build build --target engine-test eos-mujoco-sim mujoco-c
 On 2026-11-16, `ctest --test-dir build -R '^(core-launch|launcher-lifecycle|strict-socket|strict-socket-navigation)$' --output-on-failure` passed 4/4 tests, covering the direct core executable, developer launcher, and both managed native scenes. Complete output is under ignored `data/test/20261116-core-api-parity/ctest.log`.
 
 Shared-clock verification passed six CTest cases covering the native engine, HTTP, node adapter, strict socket, gripper, and Stop lane. Run `ctest --test-dir build -R "^(dev-control|engine-test|strict-socket|strict-gripper|strict-stop-lane|eos-node-plugin-v2)$" --output-on-failure`. The RoboCasa worker checks passed 16 cases with `python3 tests/robocasaworker.py`. Logs are under `data/test/shared-control/`.
-
-<a id="dev-http-and-websocket"></a>
 
 ## Dev HTTP and WebSocket
 
@@ -47,18 +44,14 @@ Command responses use `ok`, `accepted`, and `status` (`succeeded` or `failed`). 
 
 `GET /v1/observation/{device}` returns a `type` and typed `payload`. Native device IDs `base-0`, `arm-0`, `arm-pose`, `gripper-0`, and `cam-0` expose `base_state@v0.2`, `joint_state@v0.2`, `pose_state@v0.2`, `gripper_state@v0.2`, and `image_frame@v0.2` respectively, when available in the selected scene. The managed EOS arm accepts the same joint and pose commands on its `command` and `pose` ports and publishes the tool pose on `end_effector_pose`.
 
-
 Run `ctest --test-dir build -R "^(dev-control|launcher-lifecycle)$" --output-on-failure` to check joint motion, absolute and relative pose IK, rejection, typed observations, HTTP/WebSocket result parity, and dev-only launch and shutdown. Both checks passed on 2026-12-03 as part of the 13-test native regression run. Output is under ignored `data/test/native-dev-control/`.
 
-<a id="legacy-simulator-rpc"></a>
 ## Legacy simulator RPC
 
-<a id="owner-caller-and-admission"></a>
 ### Owner, caller, and admission
 
 This package implements `eos.simulator.v1.SimulatorService` from [`proto/simulator.proto`](../../proto/simulator.proto). The EOS HAL is the caller on an owner-only local Unix gRPC socket selected by `--socket`; agents use EOS discovery and primitives. A direct launch can expose this listener. A managed `--managed-strict-socket` child rejects `--socket` and uses the [framed control interface](adapter.md). This retained v1 protobuf identity is independent of package and socket versions.
 
-<a id="operations"></a>
 ### Operations
 
 | RPC | Input | Output | Validation and failure |
@@ -83,7 +76,6 @@ The profile supports base, arm, gripper, and camera. It does not advertise gimba
 
 The exact field set, enum values, and protobuf JSON spelling are in `proto/simulator.proto`. The simulator and EOS copy at `../Island-eos/share/contracts/eos/external/simulator/simulator.proto` must change together.
 
-<a id="examples-and-lifecycle"></a>
 ### Examples and lifecycle
 
 A protobuf JSON command and result:

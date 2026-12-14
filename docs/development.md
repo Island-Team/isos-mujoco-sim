@@ -1,6 +1,6 @@
 # Develop and verify the package
 
-[中文](../docs_cn/development_cn.md) · [Docs](README.md)
+[中文](../docs_cn/development_cn.md), [Docs](README.md)
 
 Use C++20 and the root CMake and formatting configuration. `src/mujoco/` owns the native scene engine; `src/isos/` owns its service; `src/plugin/` owns the EOS adapter; `robocasa_core/` and `tools/robocasa_worker.py` own the Python hardware boundary and isolated service. `tools/nodes.py` and `tools/bundle.py` declare and package both services.
 
@@ -39,7 +39,6 @@ The documentation checker, frozen R05/R06 checks, `tests/catalogtest.py`, `tests
 
 On 2026-11-21, the same documentation, frozen matrix, declaration, configuration, build-environment, Python compilation, and whitespace checks passed again after rebasing onto the current `master`. Complete output is under ignored `data/test/20261121-commit-merge/`. This remains documentation and declaration verification; no runtime or release qualification was rerun.
 
-<a id="full-interface-replay"></a>
 ## Full interface replay
 
 This replay checks the native simulator and the isolated RoboCasa service at their separate hardware boundaries. A copied MJCF changes the native model name while retaining the licensed mesh assets and declared benchmark profile. The native replay starts the package executable in strict mode with a live X11 GUI, checks camera, base, arm, and gripper health and observations, rejects an out-of-range movement, moves base, arm, and gripper, proves Stop on the companion socket, rejects a stale movement, and confirms child and socket cleanup. The test exits on its own.
@@ -74,22 +73,18 @@ Use the full interface replay above with `ISOS_LOG_DETAIL=verbose` when checking
 
 The desktop acceptance run used a copy of the existing RoboCasa graph with its four 1280 × 720 camera settings. With the candidate package selected, Check and Apply succeeded, EI and EOS acknowledged Run, a camera frame arrived, and both owners confirmed Stop. Evidence is under ignored `data/test/current-isos-interfaces/`.
 
-<a id="node-interface-verification"></a>
-
 ## Node interface layer verification, 12 December 2026
 
 The IsOS 0.2.2 manager ran the two-graph `isos pkg check` from [Full interface replay](#full-interface-replay) in an isolated directory against committed MuJoCo source `a4f53a2`. `isos pkg verify` passed for that exact archive. Both saved graphs passed Apply and the managed observation, command, and Stop replays. Evidence stays in ignored `data/test/20261212-node-interface-layer/`. The package remains a local candidate.
 
 `cmake --build .local/package-build --target mujoco-eos-node eos-mujoco-sim -j2`, 19 plugin, strict socket, Stop, and RoboCasa CTests, three package archive CTests, and the native full-interface script passed. With the selected Aether checkout's Python, `tools/check_sdk.py` passed seven node declarations, 28 EOS graph admission cases, and 15 EI payload descriptor checks. `tests/robot_graph.py --isos-root <aether-checkout>` passed the saved node schema and snapshot resource mapping checks.
 
-<a id="hardware-declaration-verification"></a>
 ## Hardware declaration verification
 
 Run `python3 tests/nodes.py` and `python3 tests/robot_graph.py --isos-root <isos-checkout>` to check that the group declarations drive the preset and discovered-graph interfaces. Run `tools/check_sdk.py` with the selected IsOS checkout, EOS binary, and freshly built plugin. Its EOS admission check covers the default actuator inputs, native arm `pose`, RoboCasa arm `mode`, RoboCasa base `twist`, and rejection of a second Dispatcher part claiming the same arm. Use the [full interface replay](#full-interface-replay) to verify runtime behavior and Stop.
 
 On 13 December 2026, all 37 CTests and the SDK check passed, including 36 graph admission cases. IsOS 0.2.2 qualified the exact archive built from source commit `ef6921e` with the native graph and a freshly discovered PandaOmron RoboCasa graph. Both runs confirmed Stop. `tests/package_logs.py` correlated each service readiness record with EOS and the admitted run receipt in the retained logs. Archive SHA-256 is `1f72f313fe5531bcfa3641b37824885a73c4acf3b37edc0124553593373c49af`. Replay evidence is under ignored `data/test/20261213-hardware-node-declarations/`.
 
-<a id="interaction-route-todo"></a>
 ## Interaction route acceptance TODO
 
 The package declares publisher, subscriber, and service roles explicitly. The EOS SDK check verifies those declarations. The remaining work tracks composed owner routes.

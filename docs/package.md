@@ -1,12 +1,11 @@
 # Package declaration and qualification
 
-[中文](../docs_cn/package_cn.md) · [Docs](README.md)
+[中文](../docs_cn/package_cn.md), [Docs](README.md)
 
 This package contributes EOS hardware nodes and two IsOS-supervised services. This page owns package-specific manifest, resource, and configuration rules. [Node groups](node/README.md) own graph-visible ports; [adapter control](core/adapter.md) owns the private socket. General release-manifest admission remains owned by IsOS. Historical process declarations are retained in [changelog](changelog.md).
 
-The [Builder, Applier, and Launcher](architecture.md#deployment-roles) package the services, bind an applied graph, and supervise the running deployment. The [deployment guide](start.md#managed-deployment) covers build, install, Apply, and Run. The candidate version is `0.2.8`, the release manifest schema is `0.2.4`, the saved graph format is `0.2.2`, and the target product is IsOS `0.2.2`.
+The [Builder, Applier, and Launcher](architecture.md) package the services, bind an applied graph, and supervise the running deployment. The [deployment guide](start.md#isos-deployment) covers build, install, Apply, and Run. The candidate version is `0.2.8`, the release manifest schema is `0.2.4`, the saved graph format is `0.2.2`, and the target product is IsOS `0.2.2`.
 
-<a id="mujoco-package-descriptor-and-contributions"></a>
 The current candidate declares each actuator as a service and an observation publisher. Each admitted `command` or arm `mode` call returns a correlated `command_receipt@v0.2` through EOS Dispatcher. The `receipt` port describes the reply type and has no graph transport. A successful write acknowledges the requested control. Use the observation port to measure the resulting state. Cameras publish frames and consume spectator events through the EOS camera owner.
 
 ## MuJoCo package descriptor and contributions
@@ -15,7 +14,6 @@ This page owns the current hardware package declaration. Historical process decl
 
 The optional `ubuntu22` CMake build profile uses a separate `.local/package-build-ubuntu22` directory and requires an Ubuntu 22.04/glibc 2.35 host and Python 3.11 or newer. Both development and package builds use this directory, and cross-compilation is rejected. `MUJOCO_BUILD_PROFILE=ubuntu22` selects it through the existing package build entrypoint. Only this profile checks the installed simulator and adapter ELF glibc versions against 2.35. Unset the variable to retain the existing native build and package checks. The profile does not grant release qualification.
 
-<a id="full-robot-hardware-package"></a>
 ### Full robot hardware package
 
 The 0.2.8 camera declaration also contributes the optional event input `control: camera_control@v0.1`, using the IsOS-owned 0.1 contract. This requires an EOS owner that admits the explicit camera-control ingress route and knows that shared datatype. The runtime plugin remains the observation implementation; the dedicated EOS camera service owner handles this input through the verified service endpoint. See the [camera contract](node/eos/hardware/camera.md).
@@ -73,7 +71,6 @@ The builder assembles the catalog from the [EOS hardware group declarations](../
 | Device `metadata.scene_ids` | string array / — | Required nonempty unique references to declared scenes; the selected scene must support the device. |
 
 The native descriptor `backend-v2.json` separately pins `catalog_version:"0.1.0"`, supported scene profiles, and the private device mapping. `tools/catalog.py` rejects partial metadata, unknown profiles, duplicate IDs, unavailable model elements, or mismatched digests. The resource catalog does not describe RoboCasa Gym environments. Exact old package bytes retain their original descriptor shape; schema and package release versions are independent.
-
 
 ## Current wrapper admission (schema 0.2.4)
 

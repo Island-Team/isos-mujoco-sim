@@ -2,7 +2,7 @@
 
 This package supplies native MuJoCo and RoboCasa hardware services. IsOS verifies and configures packages, applies graphs, and supervises selected services; EOS owns robot command admission, device health, and Stop proof. Benchmark truth remains evaluator-only.
 
-[中文](README_cn.md) · [Documentation](docs/README.md) · [Detailed start guide](docs/start.md) · [Node groups](docs/node/README.md)
+[中文](README_cn.md), [Documentation](docs/README.md)
 
 ## Quick start
 

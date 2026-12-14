@@ -4,6 +4,7 @@
 import base64
 import ctypes
 import json
+import random
 from pathlib import Path
 import socket
 import struct
@@ -81,18 +82,33 @@ def main():
     library.isos_node_v1.restype = ctypes.POINTER(Api)
     api = library.isos_node_v1().contents
     emitted = []
+    warnings = []
     @EMIT
     def emit(_, data, length):
         emitted.append(json.loads(ctypes.string_at(data, length)))
         return 0
     @LOG
     def log(_, level, data, length):
-        del level, data, length
+        warnings.append((level, ctypes.string_at(data, length).decode()))
     host = Host(1, ctypes.sizeof(Host), None, emit, log)
     frame = b"\x7f" * (256 * 192 * 3)
     low_quality = run_case(api, host, emitted, 256, 192, frame, True, quality=25)
     high_quality = run_case(api, host, emitted, 256, 192, frame, True, quality=95)
     assert low_quality != high_quality, "node JPEG quality must alter encoded bytes"
+    noise = random.Random(42).randbytes(256 * 192 * 3)
+    original = run_case(api, host, emitted, 256, 192, noise, True, quality=95)
+    assert warnings == []
+    budget = 32 * 1024
+    assert len(base64.b64encode(original)) > budget
+    recovered = run_case(api, host, emitted, 256, 192, noise, True, quality=95,
+                         max_output_bytes=budget)
+    assert len(json.dumps(emitted[-1], separators=(",", ":")).encode()) <= budget
+    assert len(recovered) < len(original)
+    assert len(warnings) == 1, warnings  # Two recovered frames share one warning window.
+    level, message = warnings[0]
+    assert level == 3 and message.startswith("jpeg_quality_reduced:")
+    assert "frame sequence 1, requested quality 95, delivered quality " in message
+    assert f"payload budget {budget} bytes" in message
     run_case(api, host, emitted, 256, 192, frame, False, max_output_bytes=100)
     run_case(api, host, emitted, 256, 192, frame, True)
     run_case(api, host, emitted, 2048, 2048, b"\x7f" * (2048 * 2048 * 3), True)
@@ -100,6 +116,7 @@ def main():
     run_case(api, host, emitted, 255, 192, frame, False)
     run_case(api, host, emitted, 2049, 192, frame, False)
     run_case(api, host, emitted, 256, 192, b"", False, 12 * 1024 * 1024 + 1)
+    assert len(warnings) == 1, warnings
     print("RoboCasa RGB8 exact, truncated, mismatched, out-of-bounds and oversized payload: PASS")
 
 

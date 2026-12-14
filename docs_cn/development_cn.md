@@ -1,6 +1,6 @@
 # 开发与验证软件包
 
-[English](../docs/development.md) · [Docs](README_cn.md)
+[English](../docs/development.md)，[Docs](README_cn.md)
 
 使用 C++20、根目录 CMake 与格式配置。`src/mujoco/` 拥有原生场景引擎，`src/isos/` 拥有原生服务，`src/plugin/` 拥有 EOS 适配器；`robocasa_core/` 与 `tools/robocasa_worker.py` 拥有 Python 硬件边界和独立服务。`tools/nodes.py` 与 `tools/bundle.py` 声明并打包两个服务。
 
@@ -37,7 +37,6 @@ git diff --check
 
 运行上方文档检查、R05/R06 固定设计检查、`tests/catalogtest.py`、`tests/nodes.py`、`tests/release.py`、`tests/config_modes.py`、`tests/build_env.py` 和 `git diff --check` 均通过。链接检查覆盖 46 个 Markdown 文件，损坏相对链接为零；双语各 19 页，路径镜像一致，共享规范仅移动、字节未变。R05/R06 分别检查 31/48 个固定案例；目录、节点、发布、配置测试分别通过 8/17/1/2 项，构建环境隔离检查通过。`python3 -m py_compile tools/check_docs.py tests/fixtures/strict_socket/check.py tests/fixtures/strict_stop_lane/check.py` 也通过。完整命令和输出位于忽略目录 `data/test/20261120-docs-rewrite/`。本次只验证文档与声明边界，没有重新执行 CTest、真实 Gym 或托管包验收，也不发布软件包。
 
-<a id="完整接口回放"></a>
 ## 完整接口回放
 
 此回放分别检查原生仿真器与隔离的 RoboCasa 服务的硬件边界。测试复制 MJCF 并修改模型名称，同时保留有许可证的网格资源及声明的基准 profile。原生回放以严格模式和实时 X11 图形窗口启动软件包可执行文件，检查相机、底盘、机械臂和夹爪的健康及观测，拒绝越界运动，移动底盘、机械臂和夹爪，在伴随套接字上验证停止，拒绝过期运动，并确认子进程和套接字清理。测试自行退出。
@@ -72,22 +71,18 @@ python3 tests/package_logs.py <check-output-directory>
 
 桌面验收使用现有 RoboCasa 图的副本，保留四路 1280 × 720 相机配置。选用候选软件包后，Check 和 Apply 成功，EI 与 EOS 均确认 Run，收到相机帧，且两方均确认 Stop。证据保存在忽略目录 `data/test/current-isos-interfaces/`。
 
-<a id="node-interface-verification"></a>
-
 ## 节点接口层验证，2026 年 12 月 12 日
 
 使用 IsOS 0.2.2 构建已提交的 MuJoCo 源码 `a4f53a2`，在隔离目录运行[完整接口回放](#完整接口回放)的双图 `isos pkg check`，并用 `isos pkg verify` 验证该精确归档。两个已保存图均通过 Apply、托管观测/命令和 Stop 验证。 输出位于本地忽略目录 `data/test/20261212-node-interface-layer/`，软件包保持为本地候选。
 
 `cmake --build .local/package-build --target mujoco-eos-node eos-mujoco-sim -j2`、插件/严格套接字/Stop/RoboCasa 相关的 19 项 CTest、软件包归档相关的 3 项 CTest 及原生完整接口脚本通过。以所选 Aether 检出的 Python 运行 `tools/check_sdk.py`，通过 7 项节点声明、28 项 EOS 图准入用例和 15 个 EI 负载描述符的检查。使用同一检出运行 `tests/robot_graph.py --isos-root <aether-checkout>`，通过当前保存节点模式及快照资源映射检查。
 
-<a id="hardware-declaration-verification"></a>
 ## 硬件声明验证
 
 运行 `python3 tests/nodes.py` 和 `python3 tests/robot_graph.py --isos-root <isos-checkout>`，检查分组声明是否驱动预设与发现式组图接口。用所选 IsOS 检出目录、EOS 二进制和新构建的插件运行 `tools/check_sdk.py`。EOS 准入检查覆盖默认执行器输入、原生机械臂 `pose`、RoboCasa 机械臂 `mode`、RoboCasa 底盘 `twist`，以及拒绝第二个 Dispatcher 部件绑定同一机械臂。使用[完整接口回放](#完整接口回放)验证运行行为和 Stop。
 
 2026 年 12 月 13 日，全部 37 项 CTest 与 SDK 检查通过，包含 36 项图准入用例。IsOS 0.2.2 使用原生图和新发现的 PandaOmron RoboCasa 图，对源码提交 `ef6921e` 构建的确切归档完成资格验证。两个运行均确认 Stop。`tests/package_logs.py` 在保留日志中将各服务的就绪记录与 EOS 和对应的已准入运行回执关联。归档 SHA-256 为 `1f72f313fe5531bcfa3641b37824885a73c4acf3b37edc0124553593373c49af`。回放证据位于已忽略的 `data/test/20261213-hardware-node-declarations/`。
 
-<a id="interaction-route-todo"></a>
 ## 交互路线验收 TODO
 
 当前软件包显式声明发布者、订阅者及服务角色，EOS SDK 检查已验证这些声明。以下项目继续跟踪跨归属方的路线验收。

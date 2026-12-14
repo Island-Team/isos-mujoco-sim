@@ -1,6 +1,6 @@
 # Blender scene converter (blendscene)
 
-[中文](../../docs_cn/core/blendscene_cn.md) · [Docs](../README.md)
+[中文](../../docs_cn/core/blendscene_cn.md), [Docs](../README.md)
 
 `tools/blendscene.py` converts any Blender `.blend` into a runnable MuJoCo car-navigation scene: textured visual meshes, structural collision hulls, and an embedded differential-drive car. The tracked `assets/car_scene` is one output of this tool, generated from the author's `0001.blend`; the pipeline itself is scene-agnostic.
 

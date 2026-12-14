@@ -1,15 +1,13 @@
 # Build and run the simulator
 
-[中文](../docs_cn/start_cn.md) · [Docs](README.md)
+[中文](../docs_cn/start_cn.md), [Docs](README.md)
 
-Start with a source build below, then select a local RoboCasa episode or native compatibility scene. For a managed deployment, follow [IsOS deployment](#managed-deployment). This guide owns operating procedures; exact node and service fields remain in their linked references.
+Start with a source build below, then select a local RoboCasa episode or native compatibility scene. For a managed deployment, follow [IsOS deployment](#isos-deployment). This guide owns operating procedures; exact node and service fields remain in their linked references.
 
-<a id="first-run-from-source"></a>
 ## First run from source
 
 This guide has two local workflows. `./launch.sh` runs the active upstream RoboCasa `CloseFridge` smoke episode in the foreground. `./build.sh` builds this repository's C++ MuJoCo core and IsOS/EOS package wrapper, then prepares RoboCasa after asking before any needed download; `./launch.sh --scene ...` starts that compatibility simulator in the background. The local RoboCasa smoke runner calls Gym directly; the packaged RoboCasa worker exposes the separate `robocasa_core.Hardware` API to EOS. Use the [managed backend guide](start.md) for the package path.
 
-<a id="prerequisites"></a>
 ## Prerequisites
 
 Run the shell commands from the repository root on Linux. RoboCasa's Python smoke runner also supports Windows PowerShell through `tools/robocasasetup.ps1` and `tools/robocasarun.ps1`; the C++ build and native launcher remain Linux workflows. The RoboCasa setup uses `git`, `uv`, Python 3.11, and a network connection for its source and asset downloads. It creates a private Python environment under `.local/robocasa-venv`. The initial download includes several large archives, so ensure the checkout has enough free disk space.
@@ -27,7 +25,6 @@ If PowerShell blocks local scripts, allow them for the current process only with
 
 The C++ build requires a MuJoCo **3.3.1** installation, a C++20 compiler, CMake 3.22 or newer, protobuf, gRPC, Boost headers (Boost.Beast), libjpeg, and Python 3 for build tooling. Set `MUJOCO_ROOT` to an absolute directory containing `include/mujoco/mujoco.h`, `lib/libmujoco.so.3.3.1`, `bin/compile`, and `bin/simulate`. RoboCasa's private Python environment installs its own MuJoCo 3.3.1 package; the native library path is for this repository's C++ build and wrapper.
 
-<a id="configure-local-paths"></a>
 ## Configure local paths
 
 The development [`config/dev.toml`](../config/dev.toml) holds repository-wide defaults and selects [`config/benchmarks/robocasa.toml`](../config/benchmarks/robocasa.toml) for benchmark settings. Copy the sample file to the ignored `.env` and set your local MuJoCo path. Each matching `.env` assignment overrides `config/dev.toml`. Keep machine-specific paths in `.env` so they do not enter the repository.
@@ -70,7 +67,6 @@ Run `python3 tests/config_modes.py` to check both configuration boundaries: pack
 
 The `BENCHMARK_*` rows come from `[task]`, `[camera]`, `[gui]`, and `[record]` in the selected benchmark TOML file. The root `BENCHMARK_CONFIG` path selects that file; edit it in `config/dev.toml` to use a different checked-in benchmark preset. `.env` assignments override the loaded benchmark values, and one-run flags override `.env`.
 
-<a id="ubuntu-2204-builds"></a>
 ## Ubuntu 22.04 builds
 
 The default native build is unchanged. Select the optional `ubuntu22` CMake preset on an Ubuntu 22.04 host with glibc 2.35 and Python 3.11 or newer. Only this profile checks the host baseline and validates the packaged ELF glibc requirements. Cross-compilation is rejected. Its development and package builds share an isolated `.local/package-build-ubuntu22` directory; default builds retain their original directories.
@@ -85,7 +81,6 @@ MUJOCO_BUILD_PROFILE=ubuntu22 ./build.sh --output "$PWD/data/test/ubuntu22-packa
 
 Use the actual MuJoCo path and an empty output directory; package only after tests pass. Version 0.2.8 remains a candidate. Publication follows the [package contract](package.md).
 
-<a id="build-and-run-the-native-simulator"></a>
 ## Build and run the native simulator
 
 After setting `MUJOCO_ROOT`, build all targets, prepare RoboCasa, and run the C++ tests:
@@ -107,9 +102,7 @@ To inspect the compatibility wrapper without IsOS, run:
 
 The launcher starts `build/eos-mujoco-sim` in the background and reports its simulator and private benchmark socket paths. The default owner-only run directory is `.run/mujoco/`; read `logs/dev/native/latest.log` if startup fails. `./kill.sh` stops the process recorded by this launcher. Run `./launch.sh --list-scenes` to see the package-owned native scene IDs and XML paths. For another scene, use `--scene navigation` or an XML path. Set `SIM_SCENE` in configuration and run `./launch.sh --native` to use that default. `--gui` opens a separate static MuJoCo viewer and requires a display; it does not show the running simulator's live state. If you pass `--run-dir PATH` to `launch.sh`, pass the same path to `kill.sh`.
 
-These native scenes are compatibility fixtures. For package construction, installation, graph validation, readiness, logging, and managed stop, continue with the [IsOS deployment](#managed-deployment). Use the exact selected package candidate; a managed hardware run does not turn the RoboCasa smoke episode into an EOS benchmark.
-
-<a id="native-dev-http"></a>
+These native scenes are compatibility fixtures. For package construction, installation, graph validation, readiness, logging, and managed stop, continue with the [IsOS deployment](#isos-deployment). Use the exact selected package candidate; a managed hardware run does not turn the RoboCasa smoke episode into an EOS benchmark.
 
 ### Native dev HTTP and WebSocket
 
@@ -119,7 +112,6 @@ These native scenes are compatibility fixtures. For package construction, instal
 
 The launcher prints the loopback HTTP and WebSocket URLs. Pass `--port PORT` for a fixed port. `GET /health` reports listener readiness. Send commands to `POST /v1/command` with `Content-Type: application/json`, or send the same JSON object as a text message to `/v1/ws`. Both return the command result after execution. Use `GET /v1/observation/arm-pose` to read the current end position. Stop the process with `./kill.sh`. The [native runtime contract](core/native.md#dev-http-and-websocket) describes the command types and results.
 
-<a id="run-the-first-robocasa-task"></a>
 ## Run the first RoboCasa task
 
 List and select a registered task, or inspect the effective defaults first:
@@ -149,7 +141,6 @@ The command prints RoboCasa startup messages followed by a JSON result such as:
 
 `success` comes from RoboCasa's fridge-door rule. The bundled runner samples bounded random actions and holds base motion at zero; `false` is a valid smoke result, not an installation failure. `--steps` sets the action budget and `--seed` controls the reset and sampled actions. The process exits after the episode, so `kill.sh` is not needed. The task, asset origin, license, and limits are in the [benchmark guide](core/benchmark.md).
 
-<a id="list-and-select-a-task"></a>
 ## List and select a task
 
 ```sh
@@ -167,7 +158,6 @@ Set `[task].name`, `split`, `scene`, `seed`, and `steps` in `config/benchmarks/r
 
 The checked-in [RoboCasa preset](../config/benchmarks/robocasa.toml) groups the task selection, camera observation, and GUI display settings. To use another checked-in preset, set `BENCHMARK_CONFIG` in `config/dev.toml` to its path. The loader rejects missing sections, missing fields, unknown fields, and wrong TOML types before starting a run.
 
-<a id="camera-and-display-configuration"></a>
 ## Camera and display configuration
 
 RoboCasa provides three RGB views: `robot0_agentview_left`, `robot0_agentview_right`, and `robot0_eye_in_hand`. `BENCHMARK_CAMERA` selects the view shown in the dev GUI; it does not remove the other camera observations. `BENCHMARK_CAMERA_WIDTH` and `BENCHMARK_CAMERA_HEIGHT` set the rendered observation size (64–2048 pixels each; checked-in default 1920×1080). Changing them affects image pixels and runtime, so record them with a benchmark result. `BENCHMARK_GUI_WIDTH` scales the displayed window only (256–3840 pixels; checked-in default 1920); it preserves the observation resolution and image aspect ratio. The result JSON records the camera and rendered dimensions.
@@ -181,17 +171,14 @@ Set `[camera]` and `[gui]` values in `config/benchmarks/robocasa.toml`, override
 
 With the checked-in preset, the first command displays 1920×1080 observations in a 960-pixel-wide window. The second changes observation resolution to 512×512 and displays it at width 960; it renders fewer pixels than the preset. Use `--no-gui` to run without a window.
 
-<a id="local-hardware-records"></a>
 ## Local hardware records
 
 `[record].enabled` in `config/benchmarks/robocasa.toml` defaults to `false`; `[record].path` defaults to `.run/hardware-record.json`. After enabling, `./launch.sh --record-demo` writes a two-step PandaOmron hardware record to that path, and `./launch.sh --replay-record FILE` checks a selected record. These records exercise hardware control and contain no benchmark reward, success, task text, or images. The [record interface](core/robocasa.md) owns the format and replay limits.
 
-<a id="current-028-hardware-candidate"></a>
 ## Current 0.2.8 hardware candidate
 
 The current source is unpublished candidate `0.2.8`, using release manifest schema `0.2.4`, saved graph format `0.2.2`, `isos_node_v2`, seven hardware types, and two IsOS-supervised services. Exact declarations and publication gates are in [package](package.md).
 
-<a id="managed-deployment"></a>
 ## IsOS deployment
 
 **Builder.** Build and test before staging an unpublished candidate. Use the exact version in the manifest and every graph package pin; a source candidate is not a published release.
@@ -216,14 +203,12 @@ Request deployment Stop through IsOS. EOS closes movement admission and checks w
 
 For upgrades, select and verify a new exact package pin, review node port and configuration changes, Validate and Apply again, then start the new run. If rebuilding the same unpublished candidate, Apply again to bind the new verified library digest. Preserve unresolved command and Stop results during recovery. Release qualification commands are in [development](development.md); historical candidates and migrations are in [changelog](changelog.md).
 
-<a id="development-gui-and-local-logs"></a>
 ## Development GUI and local logs
 
 Run `./launch.sh --benchmark CloseFridge --steps 20` to see live RoboCasa camera frames; after the episode, press any key in the image window to close it. Pass `--no-gui` for a terminal-only run. `./launch.sh --scene navigation` opens a separate static MuJoCo XML viewer by default; `./kill.sh` stops the native process and viewer. The static viewer does not show live socket-simulator state.
 
 Each local run has a timestamped log in Git-ignored `logs/dev/`. `logs/dev/robocasa/latest.log` and `logs/dev/native/latest.log` point to the most recent runs; the native viewer uses a matching `*-viewer.log`. The launcher checks for an active socket before clearing a stale one.
 
-<a id="troubleshooting"></a>
 ## Troubleshooting
 
 | Symptom | Check |

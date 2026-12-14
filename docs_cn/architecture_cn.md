@@ -1,6 +1,6 @@
 # 软件包架构
 
-[English](../docs/architecture.md) · [Docs](README_cn.md)
+[English](../docs/architecture.md)，[Docs](README_cn.md)
 
 本包通过已验证 IsOS 包声明提供原生 C++ MuJoCo 服务和隔离的 Python RoboCasa 服务。服务向 EOS 提供机器人观察和已准入执行。EGIA 与其他代理通过 EOS 操作，不能获得评测真值。
 
@@ -14,9 +14,7 @@
 | RoboCasa 服务 | 拥有一个 Gym 环境，串行处理有界硬件命令，返回 RGB8 相机数据和实测机器人状态，提供绑定运行的 Stop 结果。 |
 | 可信评测器 | 通过独立直接启动边界控制私有评测回合并读取分数。 |
 
-<a id="deployment-roles"></a>
-
-**部署分工**。 [Builder（构建器）](start_cn.md#managed-deployment) 打包服务可执行文件、EOS 插件和清单。 **Applier（应用器）** 执行 `isos graph check` 和 `isos graph apply`，绑定已验证软件包、服务配置与图修订。 **Launcher（启动器）** 通过 `isos run` 启动所选服务，等待 EOS 确认设备就绪，并监督子进程直至 Stop。
+**部署分工**。 [Builder（构建器）](start_cn.md#isos-部署) 打包服务可执行文件、EOS 插件和清单。 **Applier（应用器）** 执行 `isos graph check` 和 `isos graph apply`，绑定已验证软件包、服务配置与图修订。 **Launcher（启动器）** 通过 `isos run` 启动所选服务，等待 EOS 确认设备就绪，并监督子进程直至 Stop。
 
 图节点选择精确包、适配器、服务实例和设备。IsOS 验证选择并解析私有端点；EOS 只读已应用配置。物理变化前命令依次经过 Dispatcher 准入、适配器验证和服务验证。回复表达命令结果；节点观察有独立发布路径。
 
@@ -34,12 +32,10 @@
 
 源码、包发布、图格式、节点类型、原生 ABI、套接字协议和 protobuf 命名空间独立版本化。旧精确包锁定保留其声明；升级应检查端口与所选配置，不能修改无关版本字符串代替迁移。
 
-<a id="模拟器交互角色映射"></a>
 ## 模拟器交互角色映射
 
 当前[软件包声明](package_cn.md)描述每个设备面向 EOS 的交互。所选 EOS 适配器通过[私有模拟器协议](core/adapter_cn.md)发出设备请求。
 
-<a id="当前边界"></a>
 ### 当前边界
 
 模拟器响应有界的私有设备请求。EOS 通过选中的适配器，是唯一面向机器人的调用方。相机拍摄或设备观测即使回复中包含图像或状态，仍是请求与回复。EOS 验证并转换回复，然后可在已准入的图输出上发布类型化观测。MuJoCo 本身没有图发布方或订阅方端口。运动只能在 EOS Dispatcher 准入后到达模拟器；私有 benchmark 评分仅供评估方使用。
@@ -51,11 +47,10 @@
 | EOS 受控 Stop → MuJoCo Stop 证明 | 归属方生命周期操作，不属于普通图发布。 | EOS 验证各执行器证明，IsOS 随后终止并回收所选包服务子进程。 |
 | 评估方 benchmark 请求 → benchmark 回复 | 没有图角色。 | 仅可信评估方可用；结果与评分真值不能进入 EOS 或 EI 推理路由。 |
 
-<a id="软件包影响"></a>
 ### 软件包影响
 
 每项注册的执行器服务标明其类型化命令输入和 Dispatcher 回执。所选图为每个设备绑定一个命令输入。EOS 根据当前运行解析端点地址与子进程 generation。
 
 第一项跨仓库检查应通过现有严格 socket 拍摄图像，在 EOS 验证，传送给已声明的订阅方，并在拍摄待处理时停止运行。在声明支持前，应拒绝不可用服务、过期运行或修订、错误设备、无效图像、阻塞的消费者与缺失路由。独立的运动检查必须证明新调用方角色不会绕过 EOS Dispatcher，并且不会用新的命令 ID 重试结果不确定的回复。
 
-实施工作见[交互路线验收 TODO](development_cn.md#interaction-route-todo)。
+实施工作见[交互路线验收 TODO](development_cn.md#交互路线验收-todo)。

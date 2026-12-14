@@ -1,6 +1,6 @@
 # RoboCasa hardware and replay
 
-[中文](../../docs_cn/core/robocasa_cn.md) · [Docs](../README.md)
+[中文](../../docs_cn/core/robocasa_cn.md), [Docs](../README.md)
 
 The Python hardware API controls one caller-owned Gym environment. The packaged worker owns its separate environment and serializes requests behind the [private service contract](adapter.md). Local recording is a control replay tool; benchmark scoring stays private.
 
@@ -30,7 +30,6 @@ PYTHONPATH=. .local/robocasa-venv/bin/python tools/robot_graph.py \
 
 The `PandaOmron` preset remains a convenient fixed robot example, not the discovery mechanism. Use generated nodes for another compatible body. The managed service configuration's `robot` is required in the 0.2.8 candidate. A neutral session command is not a Stop proof: the worker's separate Stop lane fences command admission and returns `stopped` only after controlled robot joints settle within the bounded check; failure remains `unknown`.
 
-<a id="robocasa-robot-hardware-core"></a>
 ## RoboCasa robot hardware core
 
 The Python `robocasa_core.Hardware` owns one caller-supplied, pinned RoboCasa PandaOmron Gym environment. Its catalog uses layer `robocasa`; groups describe hardware functions and nodes are stable bindable endpoints. The caller owns environment creation, serializes all calls, and closes the core. This in-process API has no authentication or transport. The packaged worker exposes the hardware through a private service endpoint; its caller and admission rules are in the [control contract](adapter.md).
@@ -65,7 +64,6 @@ The package offers an isolated RoboCasa worker as an IsOS-owned runtime service.
 
 For saving commands and checking a selected local episode, use the [record and replay interface](robocasa.md). Verification: `PYTHONPATH=. .local/robocasa-venv/bin/python -m unittest discover -s tests -p 'robocasahardware.py' -v` runs stubbed boundary tests; `PYTHONPATH=. .local/robocasa-venv/bin/python tests/robocasareplay.py` runs two fixed-seed `CloseFridge` hardware replays.
 
-<a id="robocasa-local-hardware-record-and-replay"></a>
 ## RoboCasa local hardware record and replay
 
 `EpisodeRecorder` writes a versioned local JSON record of one PandaOmron hardware episode. `load_record(path)` selects a local file, validates it, and `replay_record(hardware, record)` resets a fresh environment with the recorded seed, applies the group commands in order, and checks robot state after reset and each step. The caller owns the environment and file path. This is an in-process test interface with no network transport or authentication.
@@ -81,7 +79,6 @@ Version `1` has exact top-level fields `version`, `layer`, `profile`, `task`, `s
 
 The checked-in demo uses `CloseFridge`, target split, seed 42, 64×64 cameras, and two steps that exercise arm, gripper, base, torso, and control mode. `--demo` overwrites its selected path; use a different local path to keep the checked-in example intact. `--replay` reads only the path supplied by the caller and constructs a fresh RoboCasa environment from that record's identity. The record does not include asset or source hashes, so reproducibility assumes the pinned local RoboCasa and asset set. Keep benchmark evaluation metadata and scoring in the private benchmark path.
 
-<a id="local-recording-configuration"></a>
 ### Local recording configuration
 Set `[record].enabled` (boolean, default `false`) and `[record].path` (nonempty path, default `.run/hardware-record.json`) in `config/benchmarks/robocasa.toml`. Relative paths resolve from the repository root. Exported `BENCHMARK_RECORD_ENABLED` and `BENCHMARK_RECORD_PATH` in `.env` override them. `./launch.sh --record-demo` uses the configured path; `--record-demo FILE` overrides it for one run. A write request fails while recording is disabled; `--replay-record FILE` can still read an existing record. The default path gets a private parent directory and the writer uses umask `0077`.
 

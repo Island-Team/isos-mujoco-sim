@@ -1,10 +1,9 @@
 # Benchmark method and evaluator interface
 
-[中文](../../docs_cn/core/benchmark_cn.md) · [Docs](../README.md)
+[中文](../../docs_cn/core/benchmark_cn.md), [Docs](../README.md)
 
 The active task is upstream RoboCasa `CloseFridge`. Native pick-place and navigation remain compatibility fixtures. This page owns task provenance, success rules, limitations, and the private native evaluator RPC; task selection and display commands are in [start](../start.md).
 
-<a id="robocasa-benchmark"></a>
 ## RoboCasa benchmark
 
 The active benchmark is the upstream RoboCasa365 `CloseFridge` atomic task. The first local episode uses the official `robocasa/CloseFridge` Gym environment, target split, seed 42, and RoboCasa's own success check: the selected fridge door must be closed. The script in `tools/robocasahrun.py` takes 20 bounded random actions with base motion held at zero as a smoke baseline. Its result demonstrates environment launch and scoring, not a trained policy or a comparable leaderboard score. RoboCasa recommends 20 episodes per task for evaluation; retain seeds, assets, policy revision, and horizon when reporting a benchmark result.
@@ -15,15 +14,12 @@ RoboCasa source is [MIT licensed](https://github.com/robocasa/robocasa/blob/main
 
 The former package-authored pick-and-place and navigation tasks are legacy simulator fixtures for compatibility tests and are not active benchmarks. Their private C++ benchmark RPC remains outside EOS and EGIA. RoboCasa runs in the upstream environment; the [Python robot hardware core](robocasa.md) controls and observes its PandaOmron robot in process, and [local records](robocasa.md) replay hardware commands for control testing. The package provides governed EOS hardware adapters; local smoke and hardware replay do not establish a complete EOS agent benchmark evaluation.
 
-<a id="private-benchmark-rpc"></a>
 ## Private benchmark RPC
 
-<a id="owner-caller-and-admission"></a>
 ### Owner, caller, and admission
 
 This package implements `eos.mujoco.benchmark.v1.BenchmarkService` in [`proto/benchmark.proto`](../../proto/benchmark.proto). A trusted evaluator calls it over a separate owner-only Unix gRPC socket selected by `--benchmark-socket`. EOS, EGIA, and agents must never receive this socket or its ground truth. Managed strict children reject the benchmark listener. The service shares the direct-launch scene engine with the legacy simulator listener. The v1 protobuf identity is independent of package and control socket versions.
 
-<a id="operations-and-fields"></a>
 ### Operations and fields
 
 | RPC | Request fields: type / unit | Response | Validation and default |
@@ -46,7 +42,6 @@ This package implements `eos.mujoco.benchmark.v1.BenchmarkService` in [`proto/be
 | `navigation`, `grasp`, `placement` | bool / — | Scene success predicates; inapplicable goals remain false. |
 | `collisions`, `elapsedSimS` | uint32 / count, double / s | Collision count and elapsed time in `ScoreResponse`. |
 
-<a id="examples-errors-and-lifecycle"></a>
 ### Examples, errors, and lifecycle
 
 These are individual protobuf JSON messages; the transport is gRPC protobuf:

@@ -1,6 +1,6 @@
 # 软件包文档
 
-[仓库](../README_cn.md) · [English](../docs/README.md)
+[仓库](../README_cn.md)，[English](../docs/README.md)
 
 本仓库提供 IsOS 管理的 MuJoCo 与 RoboCasa 硬件服务。IsOS 拥有包选择、配置、Apply 与服务监督；EOS 拥有机器人准入、健康和 Stop 证明。评测真值仅用于可信评测器。
 

@@ -1,7 +1,9 @@
 #include <google/protobuf/stubs/strutil.h>
+#include <google/protobuf/util/json_util.h>
 #include <jpeglib.h>
 
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <unordered_set>
 
@@ -149,20 +151,52 @@ int32_t observe_robocasa(isos_node_handle* node) {
     const int width = static_cast<int>(width_number);
     const int height = static_cast<int>(height_number);
     if (binary.size() != static_cast<std::size_t>(width) * height * 3) return -1;
-    const auto jpeg = encode_jpeg(binary, width, height, node->jpeg_quality);
-    if (jpeg.empty() || jpeg.size() > 8 * 1024 * 1024) return -1;
-    std::string encoded;
-    google::protobuf::Base64Escape(
-        std::string(reinterpret_cast<const char*>(jpeg.data()), jpeg.size()), &encoded);
     set(data, "width_px", width);
     set(data, "height_px", height);
     set(data, "encoding", "jpeg");
-    set(data, "data", encoded);
+    for (int quality = node->jpeg_quality; quality >= 1; quality /= 2) {
+      const auto jpeg = encode_jpeg(binary, width, height, quality);
+      if (jpeg.empty()) return -1;
+      const auto base64_size = 4 * ((jpeg.size() + 2) / 3);
+      if (base64_size > node->max_output_bytes) continue;
+
+      std::string encoded;
+      google::protobuf::Base64Escape(
+          std::string(reinterpret_cast<const char*>(jpeg.data()), jpeg.size()), &encoded);
+      set(data, "data", encoded);
+      std::string json;
+      if (!google::protobuf::util::MessageToJsonString(envelope, &json).ok()) return -1;
+      if (json.size() > node->max_output_bytes) continue;
+
+      const auto emitted = node->emit(
+          node->host_context, reinterpret_cast<const std::uint8_t*>(json.data()), json.size());
+      if (emitted != 0) return emitted;
+
+      ++node->frame_sequence;
+      if (quality < node->jpeg_quality && node->log) {
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= node->next_jpeg_warning) {
+          constexpr std::uint32_t warning_level = 3;
+          char message[192];
+          const int length = std::snprintf(
+              message, sizeof(message),
+              "jpeg_quality_reduced: frame sequence %llu, requested quality %d, delivered quality "
+              "%d, payload budget %zu bytes",
+              static_cast<unsigned long long>(node->frame_sequence), node->jpeg_quality, quality,
+              node->max_output_bytes);
+          if (length > 0 && static_cast<std::size_t>(length) < sizeof(message)) {
+            node->next_jpeg_warning = now + std::chrono::seconds(30);
+            node->log(node->host_context, warning_level,
+                      reinterpret_cast<const std::uint8_t*>(message), length);
+          }
+        }
+      }
+      return 0;
+    }
+    return -1;
   } else
     return -1;
-  const auto emitted = emit_output(node, envelope, node->max_output_bytes);
-  if (emitted == 0 && node->kind == DeviceKind::Camera) ++node->frame_sequence;
-  return emitted;
+  return emit_output(node, envelope, node->max_output_bytes);
 }
 
 int32_t observe_native(isos_node_handle* node) {

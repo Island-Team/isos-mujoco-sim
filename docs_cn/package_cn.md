@@ -1,12 +1,11 @@
 # 软件包声明与验收
 
-[English](../docs/package.md) · [Docs](README_cn.md)
+[English](../docs/package.md)，[Docs](README_cn.md)
 
 本包贡献 EOS 硬件节点和两个由 IsOS 监督的服务。本页拥有包专属清单、资源及配置规则。[节点组](node/README_cn.md)拥有图端口；[适配器控制](core/adapter_cn.md)拥有私有套接字。通用发布清单准入仍由 IsOS 拥有。历史进程声明保留在[变更记录](changelog_cn.md)。
 
-[Builder、Applier 和 Launcher](architecture_cn.md#deployment-roles) 分别负责打包、应用图配置和监督运行。[部署指南](start_cn.md#managed-deployment)提供构建、安装、Apply 和 Run 步骤。候选包版本为 `0.2.8`，发行清单模式为 `0.2.4`，保存图格式为 `0.2.2`，目标产品为 IsOS `0.2.2`。
+[Builder、Applier 和 Launcher](architecture_cn.md) 分别负责打包、应用图配置和监督运行。[部署指南](start_cn.md#isos-部署)提供构建、安装、Apply 和 Run 步骤。候选包版本为 `0.2.8`，发行清单模式为 `0.2.4`，保存图格式为 `0.2.2`，目标产品为 IsOS `0.2.2`。
 
-<a id="mujoco-包描述符与节点声明"></a>
 当前候选版本将各执行器声明为服务和观测发布者。EOS Dispatcher 为通过准入的 `command` 或机械臂 `mode` 调用返回关联的 `command_receipt@v0.2`。仅用于声明的 `receipt` 端口描述回复类型，无图传输。写入成功表示控制请求得到确认；实际状态可通过观测端口测量。相机发布图像帧，并通过 EOS 相机所有者接收旁观事件。
 
 ## MuJoCo 包描述符与节点声明
@@ -15,7 +14,6 @@
 
 可选的 `ubuntu22` CMake 构建配置使用独立的 `.local/package-build-ubuntu22` 目录，要求 Ubuntu 22.04/glibc 2.35 主机及 Python 3.11 或更新版本。开发和打包构建均使用此目录，并拒绝交叉编译。在现有包构建入口设置 `MUJOCO_BUILD_PROFILE=ubuntu22` 即可选择。仅此配置检查已安装模拟器和适配器的 ELF glibc 版本是否超过 2.35。不设置该变量时保留原有原生构建和打包检查。此配置不代表获得发布资格。
 
-<a id="完整机器人硬件软件包"></a>
 ### 完整机器人硬件软件包
 
 0.2.8 相机声明还提供可选事件输入 `control: camera_control@v0.1`，使用 IsOS 拥有的 0.1 合约。这要求 EOS owner 支持显式相机控制 ingress 路由及共享数据类型。运行时插件仍负责观测，专用 EOS 相机服务 owner 通过已验证服务端点处理此输入。参见[相机合约](node/eos/hardware/camera_cn.md)。
@@ -75,7 +73,6 @@ RoboCasa 启动器通过 `ISOS_PACKAGE_PYTHON` 接收 `host.python_interpreter`�
 | 设备 `metadata.scene_ids` | 字符串数组 / — | 必需、非空且唯一的已声明场景引用；所选场景须支持设备。 |
 
 原生描述符 `backend-v2.json` 另行固定 `catalog_version:"0.1.0"`、支持的场景 profile 和私有设备映射。`tools/catalog.py` 拒绝不完整元数据、未知 profile、重复 ID、缺失模型元素或摘要不符。资源目录不描述 RoboCasa Gym 环境。旧精确包字节保留其描述符结构；schema 和包发布版本相互独立。
-
 
 ## 当前包装器准入（schema 0.2.4）
 

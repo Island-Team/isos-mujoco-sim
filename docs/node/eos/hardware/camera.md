@@ -1,22 +1,27 @@
-<a id="eos-camera-node"></a>
 # hardware/camera group
 
-[Interface index](../../README.md) · [Runtime control](../../../core/adapter.md) · [中文](../../../../docs_cn/node/eos/hardware/camera_cn.md)
+[中文](../../../../docs_cn/node/eos/hardware/camera_cn.md), [frame output implementation](../../../../src/plugin/node/observation.cpp)
 
-The camera outputs images of the selected simulation scene. This reference describes the source `0.2.8` candidate: type `eos.hardware.camera.device@v0.2`; native preset `front` uses device `cam-0` in service `native` and outputs JPEG.
+The camera node publishes JPEG frames from the selected simulation camera and supports spectator view control. In the `0.2.8` candidate, `eos.hardware.camera.device@v0.2` serves both native and RoboCasa cameras. The native `front` preset selects `cam-0`.
 
-<a id="native-interface-walkthrough"></a>
-<a id="ports-and-frames"></a>
-## Inputs and outputs
+## Ports
 
-| Direction | Port | Data type | Data class | Contract owner / version |
-| --- | --- | --- | --- | --- |
-| Input | `control` | `camera_control@v0.1` | `event` | `isos` / `0.1` |
-| Output | `frame` | `image_frame@v0.2` | `image` | `eos` / `0.2` |
+Frames are available with or without a control connection.
+
+**`control`**. Optional input, `camera_control@v0.1`, `event`.\
+Acquires, updates, or releases a spectator-view session.
+
+**`frame`**. Optional output, `image_frame@v0.2`, `image`.\
+Publishes image data and sample metadata.
 
 Both ports declare `in_process` transport, `event` delivery and `required:false`. `control` need not be connected to receive frames. It changes only the spectator view, not the robot.
 
-## Input payload
+## Types
+
+Examples use protobuf text notation for payload fields. The owning contracts define their serialization.
+
+**`control`**\
+`camera_control@v0.1`, `isos` / `0.1`
 
 The [IsOS camera-control schema](https://github.com/Island-Team/isos-p/blob/master/contract/schemas/node/camera_control.v0.1.schema.json) owns the fields. There are no defaults; extra fields are rejected.
 
@@ -31,22 +36,17 @@ The [IsOS camera-control schema](https://github.com/Island-Team/isos-p/blob/mast
 
 Input example (payload only; the session must first `acquire` control before sending `pose`, then `release` it when finished):
 
-```json
-{
-  "operation": "pose",
-  "session_id": "camera_review",
-  "sequence": 1,
-  "position": [
-    2.0,
-    1.0,
-    1.5
-  ],
-  "yaw_deg": -135,
-  "pitch_deg": -20
-}
+```textproto
+operation: "pose"
+session_id: "camera_review"
+sequence: 1
+position: [2.0, 1.0, 1.5]
+yaw_deg: -135
+pitch_deg: -20
 ```
 
-## Output payload
+**`frame`**\
+`image_frame@v0.2`, `eos` / `0.2`
 
 All fields below are required; `sample` is a nested object.
 
@@ -60,29 +60,34 @@ All fields below are required; `sample` is a nested object.
 | `sample.sequence` | nonnegative integer / — | Starts at 1 for a new camera instance, increments after accepted publication. Not a physics-step or pixel-change counter. |
 | `sample.frame_id` | string / — | `cam-0` for this native output. |
 
-Output event example: outer `port` identifies the output and `payload` holds its data. The truncated `data` cannot be decoded into a real image.
+The example contains truncated image data.
 
-```json
-{
-  "port": "frame",
-  "payload": {
-    "sample": {
-      "source_time_ns": 100000000,
-      "sequence": 4,
-      "clock": "simulation",
-      "frame_id": "cam-0"
-    },
-    "width_px": 1280,
-    "height_px": 720,
-    "encoding": "jpeg",
-    "data": "/9j/4AAQ"
-  }
+```textproto
+sample {
+  source_time_ns: 100000000
+  sequence: 4
+  clock: "simulation"
+  frame_id: "cam-0"
 }
+width_px: 1280
+height_px: 720
+encoding: "jpeg"
+data: "/9j/4AAQ"
 ```
 
-<a id="carrier-settings-and-availability"></a>
-<a id="current-028-camera-node-settings"></a>
-## Settings and limits
+## Limits and safety
+
+Stop quiesces camera callbacks. Whole-robot motion requires separate Stop proof.
+
+**`control`**\
+Native `cam-0` and the RoboCasa free camera accept control. The EOS camera owner admits one session at a time and checks sequence and Stop. View updates leave physics unchanged.
+
+**`frame`**\
+If a RoboCasa frame exceeds the serialized payload budget, the adapter re-encodes the same RGB8 sample at progressively lower JPEG quality. The resolution and sample metadata stay the same. After delivering a reduced-quality frame, the adapter writes a `jpeg_quality_reduced` warning to the package logs with the frame sequence and both JPEG quality values. Warnings are limited to one per camera instance every 30 seconds. Observation fails if the frame still exceeds the budget at minimum quality, the input frame is invalid, or rendering is unavailable. An oversized native JPEG fails observation.
+
+The camera owner returns a correlated pose on the control route. The independent `frame` stream carries images. Use the control result to confirm a view update.
+
+### Settings and availability
 
 | Setting | Type / unit | Default | Accepted range / absence |
 | --- | --- | --- | --- |
@@ -91,14 +96,13 @@ Output event example: outer `port` identifies the output and `payload` holds its
 | `jpeg_quality` | integer / — | 80 | 1–100; optional, default used when absent. |
 | `capture_frequency_hz` | integer / Hz | 30 | 1–60; optional, default used when absent. Native observation admission remains bounded by its 30 Hz profile. |
 
-Apply and Run again after changes. Current camera presets default `observation.max_payload_bytes` to 4 MiB for the complete serialized output. Registration capability ceilings are 12,582,912 bytes for native and 20 MiB for RoboCasa, not default output budgets. Configured frequency does not guarantee actual frame rate; native observation admission is capped at 30 Hz.
+Apply and Run again after changes. Camera presets use their registered ceilings for the complete serialized output, 12,582,912 bytes for native and 20 MiB for RoboCasa. A hardware profile can select a smaller budget. Configured frequency does not guarantee actual frame rate; native observation admission is capped at 30 Hz.
 
 The preset uses adapter `mujoco-v2`. Set `adapter.settings.service_instance` to `native` or `robocasa` and select the device through `device_id` or the graph's `hardware_id`. The preset assigns `observation.max_rate_hz=30`. The preset uses `health_timing.poll_interval_ms=100` and `stale_after_ms=500`.
 
-<a id="readiness-and-failure"></a>
 Unavailable service/rendering, invalid frame data or oversized output fails observation. Stop quiesces camera callbacks; it does not prove robot motion has stopped.
 
-## RoboCasa differences
+### RoboCasa differences
 
 The same node type has the following preset devices. The current adapter outputs JPEG with `sample.clock:"simulation"` using the settings above. Internal RGB8-to-JPEG conversion does not change the node payload.
 
@@ -109,8 +113,10 @@ The same node type has the following preset devices. The current adapter outputs
 | `wrist` | `robocasa/camera/eye-in-hand` | Wrist agent view |
 | `free` | `robocasa/camera/free` | Free spectator view |
 
-Only the free spectator camera accepts `control`; agent cameras are read-only. `sample.frame_id` is the selected device ID; image rows run top to bottom. Re-reading cached images does not prove image updates; increasing sequence records delivery only. Images exclude task text, rewards and success truth. Shared package config does not override per-node settings; see [start](../../../start.md) for capture/display diagnosis.
+Agent cameras are read-only. Image rows run top to bottom. `sample.frame_id` follows the configured profile frame, which is the device ID in these presets. Re-reading cached images does not prove image updates; increasing sequence records delivery only. Images exclude task text, rewards and success truth. Shared package config does not override per-node settings; see [start](../../../start.md) for capture/display diagnosis.
+
+With the plugin built, run `ctest --test-dir <build> --output-on-failure -R "eos-node-plugin-rgb|native-camera-size"`. Both checks passed, including RoboCasa quality recovery under a reduced payload budget.
 
 ## References
 
-[Group declaration](../../../../tools/node/eos/hardware/camera.py) · [Payload validation and output assembly](../../../../src/plugin/node/observation.cpp) · [Service behavior and Stop](../../../core/adapter.md)
+See the [group declaration](../../../../tools/node/eos/hardware/camera.py). See the [adapter guide](../../../core/adapter.md) for runtime control.

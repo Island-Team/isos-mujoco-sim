@@ -1,15 +1,13 @@
 # 构建与运行模拟器
 
-[English](../docs/start.md) · [Docs](README_cn.md)
+[English](../docs/start.md)，[Docs](README_cn.md)
 
-先完成下方源码构建，再选择本地 RoboCasa 回合或原生兼容场景。托管部署见 [IsOS 部署](#managed-deployment)。本页拥有操作流程；节点与服务字段的精确定义由链接的参考页拥有。
+先完成下方源码构建，再选择本地 RoboCasa 回合或原生兼容场景。托管部署见 [IsOS 部署](#isos-部署)。本页拥有操作流程；节点与服务字段的精确定义由链接的参考页拥有。
 
-<a id="从源码首次运行"></a>
 ## 从源码首次运行
 
 本指南包含两条本地流程。`./launch.sh` 在前台运行当前上游 RoboCasa `CloseFridge` 冒烟回合。`./build.sh` 构建本仓库的 C++ MuJoCo 核心及 IsOS/EOS 软件包包装层，并在下载前询问后准备 RoboCasa；`./launch.sh --scene ...` 在后台启动该兼容性模拟器。本地 RoboCasa 冒烟运行器直接调用 Gym；打包后的 RoboCasa worker 通过独立的 `robocasa_core.Hardware` API 向 EOS 提供设备。软件包路径见[受管理后端指南](start_cn.md)。
 
-<a id="前提条件"></a>
 ## 前提条件
 
 Linux 命令从仓库根目录执行。RoboCasa Python 冒烟运行也支持 Windows PowerShell，使用 `tools/robocasasetup.ps1` 和 `tools/robocasarun.ps1`；C++ 构建和原生启动器仍是 Linux 流程。RoboCasa 设置需要 `git`、`uv`、Python 3.11，以及下载源码和资源所需的网络连接。私有 Python 环境位于 `.local/robocasa-venv`。首次下载包含多个较大的归档，请确认仓库所在磁盘有足够空间。
@@ -27,7 +25,6 @@ Windows 上先安装 Python 3.11、Git for Windows 和 `uv`，再从仓库根目
 
 C++ 构建需要 **MuJoCo 3.3.1** 安装目录、C++20 编译器、CMake 3.22 或更新版本、protobuf、gRPC、Boost 头文件（Boost.Beast）、libjpeg，以及供构建工具使用的 Python 3。`MUJOCO_ROOT` 应指向绝对路径，其下需有 `include/mujoco/mujoco.h`、`lib/libmujoco.so.3.3.1`、`bin/compile` 和 `bin/simulate`。RoboCasa 的私有 Python 环境会安装自己的 MuJoCo 3.3.1 软件包；原生库路径供本仓库的 C++ 构建和包装层使用。
 
-<a id="配置本地路径"></a>
 ## 配置本地路径
 
 开发配置 [`config/dev.toml`](../config/dev.toml) 提供仓库级默认值，并指定 [`config/benchmarks/robocasa.toml`](../config/benchmarks/robocasa.toml) 作为基准配置。把示例文件复制为忽略的 `.env`，再设置本机的 MuJoCo 路径。同名 `.env` 赋值覆盖 `config/dev.toml`。将机器特定路径保存在 `.env`，避免写入仓库。
@@ -70,7 +67,6 @@ cp .env.example .env
 
 表中的 `BENCHMARK_*` 值来自所选基准 TOML 文件的 `[task]`、`[camera]`、`[gui]` 和 `[record]`。根目录的 `BENCHMARK_CONFIG` 指定该文件；可在 `config/dev.toml` 修改路径以使用另一份纳入版本控制的预设。`.env` 赋值覆盖基准文件中的值，单次命令参数再覆盖 `.env`。
 
-<a id="ubuntu-2204-构建"></a>
 ## Ubuntu 22.04 构建
 
 默认原生构建保持不变。在 Ubuntu 22.04、glibc 2.35 和 Python 3.11 或更新版本的环境中，选择可选的 `ubuntu22` CMake 预设。仅此配置检查主机构建基线及打包 ELF 的 glibc 需求，并拒绝交叉编译。该配置的开发和打包构建使用独立的 `.local/package-build-ubuntu22` 目录，默认构建保留原有目录。
@@ -85,7 +81,6 @@ MUJOCO_BUILD_PROFILE=ubuntu22 ./build.sh --output "$PWD/data/test/ubuntu22-packa
 
 请使用实际 MuJoCo 路径及空输出目录，测试通过后再打包。0.2.8 仍为候选版本，正式发布遵循[包契约](package_cn.md)。
 
-<a id="构建和运行原生模拟器"></a>
 ## 构建和运行原生模拟器
 
 设置 `MUJOCO_ROOT` 后，构建全部目标、准备 RoboCasa 并运行 C++ 测试：
@@ -107,9 +102,7 @@ build/mujoco-core --scene "$PWD/assets/scene.xml" --seed 42 --steps 20
 
 启动器在后台启动 `build/eos-mujoco-sim`，并报告模拟器及私有 benchmark 套接字路径。默认的仅所有者可访问运行目录是 `.run/mujoco/`；启动失败时读取 `logs/dev/native/latest.log`。`./kill.sh` 仅停止该启动器记录的进程。运行 `./launch.sh --list-scenes` 可查看软件包拥有的原生场景 ID 和 XML 路径。其他场景可用 `--scene navigation` 或 XML 路径。在配置中设置 `SIM_SCENE` 后，可运行 `./launch.sh --native` 使用默认值。`--gui` 打开独立的静态 MuJoCo 查看器，需要图形显示环境；它不展示运行中模拟器的实时状态。若启动时使用 `--run-dir PATH`，停止时也要向 `kill.sh` 传入相同路径。
 
-这些原生场景属于兼容性测试场景。构建包、安装、图校验、就绪检查、日志和受管理停止见 [IsOS 部署](#managed-deployment)。使用所选包的精确候选版本；托管硬件运行不会将 RoboCasa 冒烟回合变成 EOS 基准评测。
-
-<a id="native-dev-http"></a>
+这些原生场景属于兼容性测试场景。构建包、安装、图校验、就绪检查、日志和受管理停止见 [IsOS 部署](#isos-部署)。使用所选包的精确候选版本；托管硬件运行不会将 RoboCasa 冒烟回合变成 EOS 基准评测。
 
 ### 原生开发模式的 HTTP 和 WebSocket
 
@@ -117,9 +110,8 @@ build/mujoco-core --scene "$PWD/assets/scene.xml" --seed 42 --steps 20
 ./launch.sh --native --launch-mode dev --no-gui
 ```
 
-启动脚本打印环回 HTTP 和 WebSocket 地址。使用 `--port PORT` 可指定固定端口。`GET /health` 报告监听就绪状态。向 `POST /v1/command` 发送带有 `Content-Type: application/json` 的请求，或将相同 JSON 对象作为文本消息发送到 `/v1/ws`。两种方式均在执行后返回命令结果。使用 `GET /v1/observation/arm-pose` 读取当前末端位置。使用 `./kill.sh` 停止进程。命令类型和结果见[原生运行时契约](core/native_cn.md#dev-http-and-websocket)。
+启动脚本打印环回 HTTP 和 WebSocket 地址。使用 `--port PORT` 可指定固定端口。`GET /health` 报告监听就绪状态。向 `POST /v1/command` 发送带有 `Content-Type: application/json` 的请求，或将相同 JSON 对象作为文本消息发送到 `/v1/ws`。两种方式均在执行后返回命令结果。使用 `GET /v1/observation/arm-pose` 读取当前末端位置。使用 `./kill.sh` 停止进程。命令类型和结果见[原生运行时契约](core/native_cn.md#开发模式的-http-和-websocket)。
 
-<a id="运行首个-robocasa-任务"></a>
 ## 运行首个 RoboCasa 任务
 
 先列出并选择已注册任务，也可先查看生效的默认值：
@@ -149,7 +141,6 @@ build/mujoco-core --scene "$PWD/assets/scene.xml" --seed 42 --steps 20
 
 `success` 来自 RoboCasa 的冰箱门判定规则。随附运行器采样有界随机动作，并将底盘运动置零；`false` 是有效的冒烟结果，不代表安装失败。`--steps` 指定动作预算，`--seed` 控制重置与动作采样。回合结束后进程自行退出，无需运行 `kill.sh`。任务、资源来源、许可和限制见[基准指南](core/benchmark_cn.md)。
 
-<a id="列出并选择任务"></a>
 ## 列出并选择任务
 
 ```sh
@@ -167,7 +158,6 @@ build/mujoco-core --scene "$PWD/assets/scene.xml" --seed 42 --steps 20
 
 纳入版本控制的 [RoboCasa 预设](../config/benchmarks/robocasa.toml) 将任务选择、相机观测和 GUI 显示设置分组。要使用另一份预设，可在`config/dev.toml` 将 `BENCHMARK_CONFIG` 设为其路径。启动前，加载器会拒绝缺失的分组或字段、未知字段以及错误的 TOML 类型。
 
-<a id="相机和显示配置"></a>
 ## 相机和显示配置
 
 RoboCasa 提供三个 RGB 视角：`robot0_agentview_left`、`robot0_agentview_right` 和 `robot0_eye_in_hand`。`BENCHMARK_CAMERA` 选择 dev 图形窗口显示的视角，不会移除其他相机观测。`BENCHMARK_CAMERA_WIDTH` 和 `BENCHMARK_CAMERA_HEIGHT` 指定实际渲染的观测尺寸（每边 64–2048 像素，检入预设默认 1920×1080）。修改它们会影响图像像素和运行耗时，因此报告基准结果时应记录。`BENCHMARK_GUI_WIDTH` 只缩放显示窗口（256–3840 像素，检入预设默认 1920），保持观测分辨率及画面宽高比。结果 JSON 记录相机和渲染尺寸。
@@ -181,17 +171,14 @@ RoboCasa 提供三个 RGB 视角：`robot0_agentview_left`、`robot0_agentview_r
 
 使用检入预设时，第一条命令在宽 960 像素的窗口中显示 1920×1080 观测。第二条将观测改为 512×512，并以宽 960 像素显示；渲染像素数少于预设。使用 `--no-gui` 可关闭窗口。
 
-<a id="本地硬件记录"></a>
 ## 本地硬件记录
 
 `config/benchmarks/robocasa.toml` 中的 `[record].enabled` 默认 `false`；`[record].path` 默认 `.run/hardware-record.json`。启用后，`./launch.sh --record-demo` 在该路径写入两步 PandaOmron 硬件记录，`./launch.sh --replay-record FILE` 检查指定记录。记录用于硬件控制测试，不包含基准奖励、成功信息、任务文本或图像。格式与重放限制见[记录接口](core/robocasa_cn.md)。
 
-<a id="当前-028-硬件候选"></a>
 ## 当前 0.2.8 硬件候选
 
 当前源码为未发布 `0.2.8` 候选，采用发行清单模式 `0.2.4`、保存图格式 `0.2.2`、`isos_node_v2`、七种硬件类型和两个由 IsOS 监督的服务。精确声明与发布条件见[软件包](package_cn.md)。
 
-<a id="managed-deployment"></a>
 ## IsOS 部署
 
 **Builder（构建器）**。 先构建并测试，再暂存未发布候选。清单与所有图包锁定必须使用同一精确版本；源码候选不等于已发布版本。
@@ -216,14 +203,12 @@ isos pkg configure island/mujoco-sim@0.2.8 --service robocasa
 
 升级时选择并验证新的精确包锁定，检查端口与配置变化，重新 Validate、Apply 后启动新运行。重建同一未发布候选后也须再次 Apply，以绑定新的已验证库摘要。恢复过程中保留未解决的命令与 Stop 结果。[开发指南](development_cn.md)提供发布验收命令；[变更记录](changelog_cn.md)保留历史候选与迁移说明。
 
-<a id="开发界面和本地日志"></a>
 ## 开发界面和本地日志
 
 运行 `./launch.sh --benchmark CloseFridge --steps 20` 可在图像窗口查看 RoboCasa 当前回合的相机画面；回合结束后在图像窗口按任意键关闭。`--no-gui` 关闭图形窗口。运行 `./launch.sh --scene navigation` 会默认打开独立的静态 MuJoCo XML 查看器，`./kill.sh` 停止原生进程及查看器。后者不显示套接字模拟器的实时状态。
 
 每次本地运行的日志保存在被 Git 忽略的 `logs/dev/`。`logs/dev/robocasa/latest.log` 和 `logs/dev/native/latest.log` 指向最近的运行文件；原生查看器日志使用同一时间戳的 `*-viewer.log`。启动器检查活跃套接字后自动清理遗留套接字。
 
-<a id="故障排查"></a>
 ## 故障排查
 
 | 现象 | 检查方法 |

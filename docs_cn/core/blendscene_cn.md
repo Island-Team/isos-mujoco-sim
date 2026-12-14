@@ -1,6 +1,6 @@
 # Blender 场景转换器（blendscene）
 
-[English](../../docs/core/blendscene.md) · [文档](../README_cn.md)
+[English](../../docs/core/blendscene.md)，[文档](../README_cn.md)
 
 `tools/blendscene.py` 把任意 Blender `.blend` 文件转换成可运行的 MuJoCo 小车导航场景：带纹理的可视网格、结构性碰撞外壳，以及内嵌的差速驱动小车。仓库里跟踪的 `assets/car_scene` 就是该工具的一个输出（由作者的 `0001.blend` 生成）；流水线本身与具体场景无关。
 

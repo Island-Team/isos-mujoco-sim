@@ -1,6 +1,6 @@
 # EOS hardware nodes
 
-[Node index](../README.md) · [中文](../../../docs_cn/node/eos/README_cn.md)
+[Node index](../README.md), [中文](../../../docs_cn/node/eos/README_cn.md)
 
 MuJoCo contributes EOS hardware types through a verified package. A saved node selects a registered type and binds one simulated device through its package adapter. IsOS launches the selected service. EOS admits each actuator command through the Dispatcher in the same EOS instance.
 
@@ -16,4 +16,4 @@ MuJoCo contributes EOS hardware types through a verified package. A saved node s
 
 **Feedback and Stop.** Actuator `receipt` declares the type of the correlated service reply. It uses declaration-only delivery. Read measured state through `observation`. Stop requires its own owner and adapter proof. The camera publishes images through `frame` and accepts spectator updates through the camera owner.
 
-For a first reading of the native MuJoCo interfaces, use the native interface reference in each of [camera](hardware/camera.md#native-interface-walkthrough), [base](hardware/base.md#native-interface-walkthrough), [manipulator](hardware/manipulator.md#native-interface-walkthrough), and [gripper](hardware/gripper.md#native-interface-walkthrough). These explain ports, settings, payload examples and review sources for the source 0.2.8 candidate; they do not describe a new release.
+Each group reference covers ports, payloads, and operating limits for the source `0.2.8` candidate.

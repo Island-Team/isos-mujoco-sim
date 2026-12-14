@@ -1,6 +1,6 @@
 # 软件包核心
 
-[文档](../README_cn.md) · [English](../../docs/core/README.md)
+[文档](../README_cn.md)，[English](../../docs/core/README.md)
 
 本目录只描述本包的实现及其非节点契约。公共节点端口由[节点组](../node/README_cn.md)拥有，整体数据流由[架构](../architecture_cn.md)拥有。
 
