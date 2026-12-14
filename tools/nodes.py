@@ -194,8 +194,6 @@ def full_hardware_contributions(version: str) -> dict:
               rate: float, size: int, service: str) -> dict:
     item = hardware_profile(ref, type_id, device, f"{service} {kind} device", device,
                             capabilities, device, rate, size, version)
-    if kind == "camera" and standard:
-      item["observation"]["max_payload_bytes"] = 4 * 1024 * 1024
     item["package"] = package
     item["references"] = []
     item["adapter"]["settings"] = {"service_instance": service, "device_id": device}

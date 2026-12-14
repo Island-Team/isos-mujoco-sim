@@ -1,17 +1,15 @@
 # EOS 适配器与私有服务控制
 
-[English](../../docs/core/adapter.md) · [Docs](../README_cn.md)
+[English](../../docs/core/adapter.md)，[Docs](../README_cn.md)
 
 EOS 加载已验证的 C++20 `isos_node_v2` 适配器，将每个节点绑定到 IsOS 选择的服务和设备。IsOS 拥有服务配置、启动、输出捕获和子进程监督；EOS 拥有 Dispatcher 准入、设备健康与 Stop 证明。原生与 RoboCasa 端点相互隔离。[节点组](../node/README_cn.md)拥有端口和负载；下列章节拥有私有分帧、字段、错误及生命周期。
 
-<a id="mujoco-持有的模拟器套接字契约"></a>
 ## MuJoCo 持有的模拟器套接字契约
 
 v0.2.1 原生硬件扩展新增 `gripper_observe`（`opening_percent` 范围 `[0,100]`）及 `gripper_move`（`close:bool`、`command_id`、`generation_id`、`stop_epoch`）。托管 Stop 除 `base_stop`、`arm_stop` 外还分别报告 `gripper_stop`；三个结果均为 `stopped` 才能确认执行器停止。详见[完整硬件软件包契约](../package_cn.md)。线协议版本 `2.0.0` 和帧格式不变。
 
 **所有权、标识与状态。** 本包拥有模拟器套接字协议；EOS 拥有客户端适配器和 Stop 判定，IsOS 拥有所选包服务的子进程监督。历史 EOS 进程启动见[变更记录](../changelog_cn.md)。现有线协议为 `2.0.0`，与包或图版本独立。模拟器已实现下述分帧 Unix 套接字和操作。R05 管理模式检查 `node` 设备身份、按 `command_id` 去重并返回稳定错误码。R06 `strict-stop-v1` 所有者实现通过独立设计与实现审查，经 [PR #21](https://github.com/Island-Team/isos-mujoco-sim/pull/21) 合并；限定范围的跨所有者回放通过，更完整的 R06 验收仍待完成。EOS 通过已验证包的 `mujoco-v2` 适配器作为唯一机器人侧调用方；EGIA、IsosUI 只调用 EOS。Benchmark RPC 独立且仅供评测器使用。旧 gRPC 模拟器套接字是保留的历史侧链，见[原生 RPC](native_cn.md)。
 
-<a id="帧与通用字段"></a>
 ### 帧与通用字段
 
 套接字位于私有运行目录，权限 `0600`。每帧为 `u32_le 元数据字节数 | u32_le 负载字节数 | UTF-8 JSON 元数据 | 二进制负载`；元数据为 `1..65536` 字节，负载为 `0..8388608` 字节。请求不带二进制负载。格式损坏或超限的帧可以直接断开。成功相机响应带 JPEG，其余响应无二进制负载。当前每个连接处理一个请求。严格模式保持帧格式，只增加语义验证。
@@ -43,7 +41,6 @@ v0.2.1 原生硬件扩展新增 `gripper_observe`（`opening_percent` 范围 `[0
 
 严格模式中的运动与 `stop` 在调用引擎前原子保留 `(node,command_id)`。指纹由操作名与规范化有类型值构成：解析为相等 `f64` 值的不同 JSON 数字写法视为相同，包括 `-0` 与 `0`；数组次序有意义。请求 `id` 只用于传输关联，不属于指纹。相同重发仅更换回显的请求 `id`，保留原操作结果的 `timestamp_ns` 与 `sequence`，不再次下发；同一有效键搭配不同指纹返回 `command_id_conflict`。并发相同重发可在有界期限内等待原请求，或返回 `command_in_progress`，绝不执行两次。已下发但结果不明时，存为不确定状态，绝不报告准入成功。每个键、指纹和终态/不确定结果均保留到子进程代际结束；不能通过按时过期或驱逐使同一子进程内的重发再次执行。运动表上限 65,536 条，另为停止表保留 4,096 条，使运动表已满不能占用停止容量。容量耗尽时下发前返回 `command_capacity` 并报告可处理故障；停止表也耗尽时拒绝新停止身份，EOS 须记录停止结果未知，并按 R06 升级处理。进程内去重不能取代 EOS 持久 Dispatcher 日志：子进程重启后，EOS 绝不自动重试结果不确定的已下发命令。
 
-<a id="操作"></a>
 ### 操作
 
 隔离的 RoboCasa 工作进程使用另一条私有套接字，帧头同为八字节长度。其相机 `observe` 回复包含 `width_px`、`height_px` 元数据，以及恰好 `width_px × height_px × 3` 字节的 RGB8 负载（各维度 64–2048 像素）；其他 RoboCasa 观测仍使用 JSON 元数据。下表描述原生 MuJoCo 严格套接字，其 `camera_capture` 负载为 JPEG。
@@ -126,12 +123,10 @@ v0.2.1 原生硬件扩展新增 `gripper_observe`（`opening_percent` 范围 `[0
 }
 ```
 
-<a id="生命周期与故障"></a>
 ### 生命周期与故障
 
 IsOS 使用已验证的场景和私有套接字启动所选服务，EOS 对每个声明设备等待严格健康检查通过，再使适配器可供观察。场景缺失、协议不兼容、帧损坏、相机不可用或断线都会使适配器不可用；EOS 不编造观察值。已合并的 R06 伴随通道提供有界物理停止证明；EOS 负责关闭准入和终态回执判定，IsOS 在所有者 Stop 处理后终止并回收所选服务子进程。限定范围的跨所有者回放证明两个场景的确认停止，并将停止套接字丢失及子进程崩溃归类为未知；更完整的 R06 故障验收仍待完成。模拟器正常退出时移除套接字。同一 `command_id` 的相同传输重发取得旧结果，不重复运动。EOS 不自动重放结果不确定的已下发命令；它要从新状态核对，或要求一次明确授权的新准入。同一 ID 搭配冲突负载时报错。
 
-<a id="r06-受管理停止契约"></a>
 ### R06 受管理停止契约
 
 本节只扩展 `--managed-strict-socket`。线协议仍为 `2.0.0`；帧格式、操作名、直接启动行为及 R05 的 `(node,command_id)` 全代际保留不变。受管理子进程在现有 `--v2-socket` 路径后追加 ASCII 字面后缀 `.stop`，得到仅所有者可访问的停止套接字；图和启动参数均不新增套接字字段。两个路径须连 NUL 终止符一起符合 `sockaddr_un.sun_path`：主套接字路径最多 102 字节，才能使 `.stop` 后缀及终止符放入 108 字节。路径过长时以 `socket_path_too_long` 启动失败；任一路径绑定或权限设置失败时，启动也须失败并清理两个自有套接字文件。两者均在既有私有运行目录中使用 `0600`；EOS 推导同一路径，仅在直接子进程回收后清理旧的自有文件。直接启动不创建伴随停止套接字。
@@ -224,14 +219,13 @@ IsOS 使用已验证的场景和私有套接字启动所选服务，EOS 对每�
 }
 ```
 
-<a id="硬件服务运行控制"></a>
 ### 硬件服务运行控制
 
 `0.2.8` 适配器边界使用标准硬件 `command`、`mode`、`observation` 及相机 `frame` 端口。EOS 接收私有 `command_result` 应答。匹配请求的结构化服务拒绝包含 `accepted:false`、`status:"failed"` 和服务错误。EOS 对结果分类并生成回执。传输失败或应答无效或与请求不匹配时，回调失败。适配器在调用服务前拒绝缺失、未知或无效的标准载荷字段，再将获准载荷映射为设备私有线路字段。截至 `0.2.7` 的精确软件包版本保留旧 `state` 输出及宽容的私有载荷字段提取。服务仍按设备、模式及有效数值去重；这些路径均不能绕过 EOS Dispatcher 准入。
 
 原生预设提供 `cam-0`、`base-0`、`arm-0` 和 `gripper-0`。严格套接字支持 JPEG 图像、SI 单位底盘状态与速度命令、六关节状态与位置命令、夹爪开度与开合命令、带代际隔离的命令，以及分别报告底盘、机械臂和夹爪结果的全机器人停止证明。夹爪观测包含以百分比为单位、名为 `opening` 的通道。场景为 `pick-place` 或 `navigation`；路径由软件包已验证的场景资源提供。
 
-RoboCasa 工作进程的私有 `observe` 回复在元数据中携带 `width_px` 和 `height_px`，套接字负载恰好包含 `width_px × height_px × 3` 字节的 RGB8 数据。元数据仍限制为 64 KiB，负载限制为 12 MiB。状态观测继续使用 JSON `values` 回复。插件在发送图中的类型化帧前验证准确尺寸和字节数。
+RoboCasa 工作进程的私有 `observe` 回复在元数据中携带 `width_px` 和 `height_px`，套接字负载恰好包含 `width_px × height_px × 3` 字节的 RGB8 数据。元数据仍限制为 64 KiB，负载限制为 12 MiB。状态观测继续使用 JSON `values` 回复。插件在发送图中的类型化帧前验证准确尺寸和字节数。 若序列化后的 JPEG 画面超出配置的载荷上限，插件会对同一样本逐步降低质量重试，最低为 1。
 
 RoboCasa 预设选择三路 agent 相机、独立自由旁观相机、移动底盘、右臂、右夹爪和躯干。托管原始环境使用 `BodyHardware` 发现，绕过上游固定 Gym 字段转换器；支持的控制器和忽略策略见[全身发现](robocasa_cn.md)。Python 仍在 IsOS 子进程内，禁止字节码写入。观测时间戳保留最近成功 reset/step 的 `simulation` 时钟（`sim.data.time` 纳秒）；暂停世界保留测量时间，交付时间/接收新鲜度另行处理。没有 clock 的旧私有回复仍按 `monotonic` 解码。底盘位姿为世界坐标；机械臂采用真实控制器的 base/world 坐标系，site 四元数为 `xyzw`。夹爪和躯干回复实测 `channels:[{name,value,unit}]`，移动关节为 `m`、转动关节为 `rad`；保留 JSON `values` 用于适配器转换。Stop 清空待执行运动与模式，至多执行 24 个中性步，要求受控机器人关节位置连续两步变化不超过 `1e-4`。Stop 在等待关节稳定时只推进物理仿真，跳过相机帧采集。选定执行器共享缓存证明，失败或不稳定保持 `unknown`。硬件边界不暴露基准奖励或成功真值。
 
@@ -241,15 +235,11 @@ RoboCasa 预设选择三路 agent 相机、独立自由旁观相机、移动底�
 
 RoboCasa 各执行器的回执均包含命令 ID、是否接受以及命令状态。校验失败时返回与原请求关联的错误。若控制入队后仿真步进失败，工作进程会保留该命令 ID 的不确定结果，并拒绝新的运动。
 
-<a id="virtual-camera-control"></a>
 ## 虚拟相机控制
-
 
 未发布的 0.2.8 候选仅在原生 `cam-0` 和 RoboCasa `robocasa/camera/free` 的设备级 `health` 中声明 `virtual-camera-control-v1`。图显式将 IsOS 相机控制节点经 EOS 相机控制 ingress 连接到软件包相机的 `control` 输入。EOS 根据已应用图解析准确的相机服务端点，负责浏览器会话准入、独占控制、序号隔离和释放。专用相机服务 owner 处理声明的事件输入，不交给执行器 Dispatcher 或通用 native-plugin 回调。私有路由只改变旁观渲染，不准入机器人命令或推进物理。Agent 相机不声明此特性。
 
 请求沿用已有帧协议，携带 `version:"2.0.0"`、`id`、`node`、`op:"camera_control"`、当前 `generation_id`、`session_id`（1–128 UTF-8 字节）、非负安全整数 `sequence` 和 `operation:"acquire"|"pose"|"release"`。`pose` 另需世界米制 `position:[x,y,z]`（各分量有限且在 ±1000 内）、`yaw_deg`（有限，±360000）及 `pitch_deg`（有限，±89）。Yaw 为零朝向 +X，正值转向 +Y，正 pitch 朝上，不施加 roll。成功响应均包含 `accepted:true`、当前 generation、`position`、`yaw_deg` 和 `pitch_deg`。Acquire 返回已有位姿以避免跳变；release 保留最后位姿。Stop/运行拆除隔离 EOS 控制会话。过期 generation、错误设备、无效操作和超限位姿被拒绝。RoboCasa 仅为选中的自由相机声明控制能力，立即更新缓存的旁观帧，并在每次渲染（包括失败）后恢复共享渲染相机。位姿渲染失败时保留此前已确认的位姿和缓存帧。
-
-<a id="node-interface-layer-target"></a>
 
 ## 节点接口层
 

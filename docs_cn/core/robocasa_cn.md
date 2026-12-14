@@ -1,6 +1,6 @@
 # RoboCasa 硬件与回放
 
-[English](../../docs/core/robocasa.md) · [Docs](../README_cn.md)
+[English](../../docs/core/robocasa.md)，[Docs](../README_cn.md)
 
 Python 硬件 API 控制调用方拥有的一个 Gym 环境。打包工作进程拥有独立环境，按[私有服务契约](adapter_cn.md)串行处理请求。本地记录用于控制回放，评测计分保持私有。
 
@@ -30,7 +30,6 @@ PYTHONPATH=. .local/robocasa-venv/bin/python tools/robot_graph.py \
 
 固定 `PandaOmron` preset 是示例，不是发现机制。其他兼容全身应使用生成节点。0.2.8 候选托管配置必须包含 `robot`。session 中性动作不是 Stop 证明；独立 Stop 通道关闭准入并有界检查受控关节稳定，不能证明时返回 `unknown`。
 
-<a id="robocasa-机器人硬件核心接口"></a>
 ## RoboCasa 机器人硬件核心接口
 
 Python `robocasa_core.Hardware` 管理调用方传入的固定版本 RoboCasa PandaOmron Gym 环境。目录使用 `robocasa` 层；组表示硬件功能，节点是稳定的可绑定端点。调用方负责创建环境、串行调用并关闭核心。此进程内 API 没有认证或传输。打包后的 worker 经私有服务端点提供硬件；调用方及准入规则见[控制契约](adapter_cn.md)。
@@ -65,7 +64,6 @@ hardware.close()
 
 保存命令及检查指定本地回合时，使用[记录与重放接口](robocasa_cn.md)。验证：`PYTHONPATH=. .local/robocasa-venv/bin/python -m unittest discover -s tests -p 'robocasahardware.py' -v` 执行桩单元测试；`PYTHONPATH=. .local/robocasa-venv/bin/python tests/robocasareplay.py` 执行两次固定种子的 `CloseFridge` 硬件重放。
 
-<a id="robocasa-本地硬件记录与重放"></a>
 ## RoboCasa 本地硬件记录与重放
 
 `EpisodeRecorder` 将一次 PandaOmron 硬件回合写为带版本的本地 JSON 记录。`load_record(path)` 选择并校验本地文件；`replay_record(hardware, record)` 用记录的种子重置新环境，按顺序执行各组命令，并在重置后和每一步检查机器人状态。调用方拥有环境和文件路径。这是没有网络传输或认证的进程内测试接口。
@@ -81,7 +79,6 @@ hardware.close()
 
 仓库中的演示记录使用 `CloseFridge`、target 划分、种子 42、64×64 相机，以及两步覆盖机械臂、夹爪、底盘、躯干和控制模式的命令。`--demo` 会覆盖指定路径；若要保留仓库示例，请使用其他本地路径。`--replay` 只读取调用方指定的路径，并按记录中的身份信息创建新 RoboCasa 环境。记录不含资源或源码哈希，因此重现性依赖本地固定版本的 RoboCasa 与资源集。基准评测元数据和评分仍留在私有基准路径。
 
-<a id="本地记录配置"></a>
 ### 本地记录配置
 在 `config/benchmarks/robocasa.toml` 的 `[record]` 中设置 `enabled`（布尔值，默认 `false`）和 `path`（非空路径，默认 `.run/hardware-record.json`）。相对路径按仓库根目录解析；`.env` 中导出的 `BENCHMARK_RECORD_ENABLED` 与 `BENCHMARK_RECORD_PATH` 覆盖它们。`./launch.sh --record-demo` 使用配置路径；`--record-demo FILE` 仅覆盖本次路径。关闭时写入请求失败；`--replay-record FILE` 仍可读取现有记录。默认路径的父目录按私有权限创建，写入文件受 `0077` umask 保护。
 

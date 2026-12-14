@@ -1,6 +1,6 @@
 # Package documentation
 
-[Repository](../README.md) · [中文](../docs_cn/README_cn.md)
+[Repository](../README.md), [中文](../docs_cn/README_cn.md)
 
 This repository supplies IsOS-managed MuJoCo and RoboCasa hardware services. IsOS owns package selection, configuration, Apply, and service supervision; EOS owns robot admission, health, and Stop proof. Benchmark truth stays evaluator-only.
 

@@ -1,17 +1,15 @@
 # EOS adapter and private service control
 
-[中文](../../docs_cn/core/adapter_cn.md) · [Docs](../README.md)
+[中文](../../docs_cn/core/adapter_cn.md), [Docs](../README.md)
 
 EOS loads the verified C++20 `isos_node_v2` adapter and binds each node to an IsOS-selected service and device. IsOS owns service configuration, launch, output capture, and child supervision; EOS owns Dispatcher admission, device health, and Stop proof. Native and RoboCasa endpoints remain isolated. Node ports and payloads belong to [node groups](../node/README.md); the sections below own private framing, fields, errors, and lifecycle.
 
-<a id="mujoco-owned-simulator-socket-contract"></a>
 ## MuJoCo-owned simulator socket contract
 
 The v0.2.1 native hardware extension adds `gripper_observe` (`opening_percent` in `[0,100]`) and `gripper_move` (`close:bool`, `command_id`, `generation_id`, `stop_epoch`). Managed Stop now reports `gripper_stop` separately alongside `base_stop` and `arm_stop`; all three must be `stopped` for successful actuator proof. See the [full hardware package contract](../package.md). Existing wire version `2.0.0` and framing remain unchanged.
 
 **Ownership, identity and status.** This package owns the simulator socket protocol; EOS owns the client adapter and Stop classification; IsOS owns selected package-service child supervision. Historical EOS-owned process launches are recorded in [changelog](../changelog.md). The existing wire protocol is `2.0.0`; its number is a compatibility identity and does not set the package or graph release version. The simulator implements the framed Unix socket and operations below. R05 managed mode enforces `node` device identity, `command_id` deduplication and stable errors. The R06 `strict-stop-v1` owner implementation passed independent design and implementation review and merged through [PR #21](https://github.com/Island-Team/isos-mujoco-sim/pull/21); the scoped cross-owner replay passed, while broader R06 qualification remains open. EOS is the sole robot-side caller through the verified package `mujoco-v2` adapter; EGIA and IsosUI call EOS, never this socket. Benchmark RPC is separate and evaluator-only. The old gRPC simulator socket is documented as a retained legacy side chain in [simulator.md](native.md).
 
-<a id="frame-and-common-fields"></a>
 ### Frame and common fields
 
 The socket is an owner-only Unix stream (`0600`) under a private runtime directory. Each frame is `u32_le metadata_bytes | u32_le payload_bytes | UTF-8 JSON metadata | binary payload`; metadata is `1..65536` bytes and payload is `0..8388608` bytes. Requests have no binary payload. A malformed or oversized frame may close without response. A successful camera response carries JPEG bytes; other responses carry no binary payload. One connection currently handles one request. Strict mode keeps this framing unchanged and adds semantic validation only.
@@ -43,7 +41,6 @@ Strict validation is ordered: frame bounds/JSON parsing, wire version and bounde
 
 For strict motion and `stop`, atomically reserve `(node,command_id)` before an engine call. Its fingerprint is the operation and canonical typed values: numeric JSON spellings with equal parsed `f64` values are identical, including `-0` and `0`; array order is significant. Request `id` is transport correlation, not part of this fingerprint. An identical duplicate returns the stored operation result, including the original `timestamp_ns` and `sequence`, with only its own echoed request `id` changed; it does not release again. A different fingerprint under the same live key returns `command_id_conflict`. A concurrent identical duplicate may await the original within a bounded request deadline or return `command_in_progress`; it never executes twice. A release with no known result is stored as uncertain and never reported as accepted success. Retain every key, fingerprint and terminal/uncertain result for the entire child generation; no time expiry or eviction can permit same-child replay. Bound the movement table to 65,536 entries and reserve a separate 4,096-entry stop table so movement saturation cannot consume stop capacity. At capacity, return `command_capacity` before release and report an actionable fault; an exhausted stop table also rejects a new stop identity and requires EOS to record unknown stop and escalate under R06. This process-local dedup does not replace the EOS durable Dispatcher journal: after a child restart, EOS must never automatically retry a released command whose outcome was uncertain.
 
-<a id="operations"></a>
 ### Operations
 
 The isolated RoboCasa worker uses a separate private socket with the same eight-byte length header. Its camera `observe` reply carries `width_px` and `height_px` metadata plus exactly `width_px × height_px × 3` RGB8 payload bytes (64–2048 pixels per dimension); other RoboCasa observations remain JSON metadata. The table below describes the native MuJoCo strict socket, whose `camera_capture` payload is JPEG.
@@ -126,12 +123,10 @@ Example strict ownership failure:
 }
 ```
 
-<a id="lifecycle-and-failures"></a>
 ### Lifecycle and failures
 
 IsOS starts the verified selected service with its scene and private socket. EOS waits for successful strict health on each declared device, then makes declared adapters ready for observation. A missing scene, incompatible protocol, malformed frame, unavailable camera or disconnected socket makes that adapter unavailable; EOS does not fabricate observations. The merged R06 companion lane supplies bounded physical stop proof; EOS owns admission closure and receipt classification; IsOS terminates and reaps selected service children after owner Stop handling. The scoped cross-owner replay proved confirmed stops in both scenes and unknown outcomes for lost stop socket and child crash; broader R06 failure qualification remains open. The simulator removes its sockets on normal exit. An identical transport retransmission with the same `command_id` receives the prior result rather than repeating motion. EOS never automatically replays an uncertain released command; it reconciles from fresh state or requires an explicitly authorized new admission. A conflicting payload under the same ID fails.
 
-<a id="r06-managed-stop-contract"></a>
 ### R06 managed stop contract
 
 This additive contract applies only to `--managed-strict-socket`. Wire `version:"2.0.0"`, framing, the existing operation names, direct-launch behavior, and R05 `(node,command_id)` retention remain intact. The managed child derives an owner-only stop socket by appending the literal ASCII suffix `.stop` to the existing `--v2-socket` path; the graph and launch arguments gain no socket field. Both paths must fit `sockaddr_un.sun_path` including NUL: the main socket path is at most 102 bytes so the stop path plus suffix and terminator fit 108 bytes. An overlong path fails startup with `socket_path_too_long`; failure to bind or secure either path also fails startup and cleans up both owned socket files. Both use mode `0600` under the existing private runtime directory; EOS derives the same path; the service supervisor removes stale owned files only after the child is reaped. Direct launch never creates this companion socket.
@@ -224,14 +219,13 @@ Partial proof example; EOS treats the overall outcome as unknown; IsOS still ter
 }
 ```
 
-<a id="hardware-service-runtime-control"></a>
 ### Hardware service runtime control
 
 The `0.2.8` adapter boundary uses the standard hardware `command`, `mode`, `observation`, and camera `frame` ports. Its private `command_result` acknowledgement belongs to EOS. A matched structured service rejection carries `accepted:false`, `status:"failed"`, and the service error. EOS classifies the outcome and writes its own receipt. Transport failure or an uncorrelated or malformed reply fails the callback. The adapter rejects missing, unknown, or invalid standard payload fields before calling the service, then maps the accepted payload to device-specific wire fields. Exact package pins through `0.2.7` retain their older `state` output and tolerant extraction of private payload fields. The service still deduplicates by device, mode, and effective values; none of these paths bypasses EOS Dispatcher admission.
 
 The native preset exposes `cam-0`, `base-0`, `arm-0`, and `gripper-0`. Its strict socket supports JPEG capture, SI base state/twist, six-joint state/position, gripper opening/close, generation-fenced commands, and whole-robot stop proof with separate base, arm, and gripper outcomes. The gripper observation has a named `opening` channel in percent. The scene is `pick-place` or `navigation`; the package's verified scene resource supplies the path.
 
-The RoboCasa worker's private `observe` reply carries camera dimensions in `width_px` and `height_px` metadata and exactly `width_px × height_px × 3` RGB8 bytes in the socket payload. Metadata remains bounded to 64 KiB and the payload to 12 MiB. State observations keep their JSON `values` response. The plugin verifies the exact dimensions and byte count before emitting the graph's typed frame.
+The RoboCasa worker's private `observe` reply carries camera dimensions in `width_px` and `height_px` metadata and exactly `width_px × height_px × 3` RGB8 bytes in the socket payload. Metadata remains bounded to 64 KiB and the payload to 12 MiB. State observations keep their JSON `values` response. The plugin verifies the exact dimensions and byte count before emitting the graph's typed JPEG frame. If the serialized frame exceeds the configured budget, it retries encoding the same sample at lower JPEG quality down to 1.
 
 The RoboCasa preset selects three agent camera views, an independent free spectator camera, mobile base, right arm, right gripper and torso. The managed raw environment uses `BodyHardware` discovery rather than the fixed upstream Gym key converter; [body discovery](robocasa.md) owns supported controller families and omissions. Python remains in an IsOS-owned child with bytecode writes disabled. Observation timestamps preserve the latest successful reset/step measurement from the `simulation` clock (`sim.data.time` in nanoseconds). A paused world keeps that measurement time; delivery time and receive freshness remain separate. Legacy private replies without a clock still decode as `monotonic`. Base pose is world-relative; Cartesian arm status uses the actual controller base/world frame and site quaternion in `xyzw` order. Gripper and torso replies include measured `channels:[{name,value,unit}]`, using `m` for prismatic and `rad` for hinge joints. They also retain JSON `values` for adapter translation. Stop clears pending motion/mode and requires controlled robot joint positions to remain within `1e-4` for two consecutive neutral steps, with at most 24 steps. Stop advances physics without capturing camera frames during settling. Its cached result is shared by selected actuators; failure or instability remains `unknown`. Benchmark reward and success never leave the hardware boundary.
 
@@ -241,15 +235,11 @@ For normalized RoboCasa movement, the `0.2.8` plugin forwards `lease_ms` as an o
 
 RoboCasa actuator replies carry the command ID and report acceptance and status for every device. Validation failures return an error on the original request. If stepping fails after control is queued, the worker retains the uncertain result for that command ID and refuses new movement.
 
-<a id="virtual-camera-control"></a>
 ## Virtual camera control
-
 
 The unpublished 0.2.8 candidate advertises `virtual-camera-control-v1` in device-specific `health` only for native `cam-0` and RoboCasa `robocasa/camera/free`. The graph explicitly connects the IsOS camera control node through EOS camera-control ingress to the package camera `control` input. EOS resolves the exact applied camera service endpoint and owns browser session admission, exclusive control, sequence fencing and release. The dedicated camera service owner handles the declared event input; it is not passed to actuator Dispatcher or the generic native-plugin callback. This private route changes only spectator rendering; it does not admit robot commands or advance physics. Agent cameras never advertise the feature.
 
 The request uses the existing framed socket with `version:"2.0.0"`, `id`, `node`, `op:"camera_control"`, current `generation_id`, `session_id` (1–128 UTF-8 bytes), nonnegative safe-integer `sequence`, and `operation:"acquire"|"pose"|"release"`. `pose` additionally requires `position:[x,y,z]` in world metres (each finite and within ±1000), `yaw_deg` (finite, ±360000), and `pitch_deg` (finite, ±89). Yaw zero looks along +X, positive yaw turns toward +Y, and positive pitch looks upward. No roll is applied. Every success returns `accepted:true`, current generation and `position`, `yaw_deg`, `pitch_deg`. Acquire returns the existing camera pose to avoid a jump; release retains the last pose. Stop/run teardown fences the EOS control session. A stale generation, wrong device, invalid operation or out-of-bounds pose is rejected. RoboCasa advertises control only for a selected free camera, updates its cached spectator frame immediately, and restores the shared render camera after each render, including failures. A failed pose render retains the previous acknowledged pose and cached frame.
-
-<a id="node-interface-layer-target"></a>
 
 ## Node interface layer
 

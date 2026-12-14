@@ -1,25 +1,30 @@
-<a id="eos-夹爪节点"></a>
 # hardware/gripper 组
 
-[接口目录](../../README_cn.md) · [运行控制](../../../core/adapter_cn.md) · [English](../../../../docs/node/eos/hardware/gripper.md)
+[English](../../../../docs/node/eos/hardware/gripper.md)，[命令转换实现](../../../../src/plugin/node/command.cpp)，[观测输出实现](../../../../src/plugin/node/observation.cpp)
 
-以下说明源码 `0.2.8` 候选的原生夹爪接口。节点类型为 `eos.hardware.gripper.binary@v0.2`；预设节点 `gripper` 控制 `native` 服务中的 `gripper-0` 设备。
+夹爪节点打开或闭合夹爪，并报告实测状态。在 `0.2.8` 候选中，两种后端均使用 `eos.hardware.gripper.binary@v0.2`。原生预设 `gripper` 选择 `gripper-0`。
 
-<a id="native-interface-walkthrough"></a>
-<a id="端口与数值"></a>
-## 输入输出
+## 端口
 
-| 方向 | 端口 | 数据类型 | 数据类别 | 契约所有者／版本 |
-| --- | --- | --- | --- | --- |
-| 输入 | `command` | `gripper_binary_command@v0.2` | `command` | `isos`／`1.0` |
-| 输出 | `observation` | `gripper_state@v0.2` | `observation` | `eos`／`0.2` |
-| 输出 | `receipt` | `command_receipt@v0.2` | `event` | — |
+命令发往所选设备，测量值和关联服务回复分别交付。
 
-回执端口仅声明关联服务回复的类型。
+**`command`**。可选输入，`gripper_binary_command@v0.2`，`command`。\
+打开或闭合夹爪。
+
+**`observation`**。可选输出，`gripper_state@v0.2`，`observation`。\
+发布设备测量值。
+
+**`receipt`**。输出声明，`command_receipt@v0.2`，`event`。\
+声明EOS 通过 Dispatcher 返回关联服务回复。该声明使用 `none` 传输和 `declaration` 交付。
 
 可连线端口声明 `in_process` 传输、`event` 交付和 `required:false`。端口连线可选，但已提交消息中的必填字段不能省略。
 
-## 输入 payload
+## 类型
+
+示例用 Protobuf 文本格式展示载荷字段，序列化以所属契约为准。
+
+**`command`**\
+`gripper_binary_command@v0.2`，`isos`／`1.0`
 
 | 字段 | 类型／单位 | 必填条件与含义 |
 | --- | --- | --- |
@@ -29,14 +34,12 @@
 
 所有输入字段无默认值，禁止额外字段。以下示例仅为 `command` 的 payload，运行身份等信息由 EOS 在外层提供。
 
-<a id="命令载荷示例"></a>
-```json
-{
-  "action": "close"
-}
+```textproto
+action: "close"
 ```
 
-## 输出 payload
+**`observation`**\
+`gripper_state@v0.2`，`eos`／`0.2`
 
 以下字段均必填，无缺失默认值；数组按相同索引对应。
 
@@ -57,34 +60,47 @@
 | `sequence` | 非负整数／— | 来源物理步序号；重复读取同一状态可能不变。 |
 | `frame_id` | 字符串／— | `gripper-0`。 |
 
-输出事件示例：`port` 是端口名，`payload` 是数据；示例数值不是输入命令必然产生的结果。
+以下为载荷示例值。
 
-```json
-{
-  "port": "observation",
-  "payload": {
-    "sample": {
-      "source_time_ns": 100000000,
-      "clock": "simulation",
-      "sequence": 50,
-      "frame_id": "gripper-0"
-    },
-    "channels": [
-      {
-        "name": "opening",
-        "value": 42.0,
-        "unit": "%"
-      }
-    ]
-  }
+```textproto
+sample {
+  source_time_ns: 100000000
+  clock: "simulation"
+  sequence: 50
+  frame_id: "gripper-0"
+}
+channels {
+  name: "opening"
+  value: 42.0
+  unit: "%"
 }
 ```
 
 原生输出虽名为 `opening`，不能将 100 理解为完全张开；该值也不证明抓取成功或表示标定力。
 
-<a id="载体设置与可用性"></a>
-<a id="准入生命周期与兼容性"></a>
-## 使用限制
+**`receipt`**\
+`command_receipt@v0.2`，—
+
+EOS 通过 Dispatcher 返回关联服务回复。该声明使用 `none` 传输和 `declaration` 交付。
+
+## 限制与安全
+
+EOS 对设备命令执行准入。Stop 要求整机证明，证明缺失或不完整时结果仍为未知。
+
+**`command`**\
+输入无效、超限或服务不可用时，命令无法成功执行。
+
+**`observation`**\
+原生预设的准入上限为 50 Hz 和 65,536 字节。
+
+**`receipt`**\
+宿主接收命令结果，Stop 使用独立的生命周期证明。
+
+执行器端口使用 Dispatcher 服务。回执报告命令结果，通过观测验证实测状态，Stop 另行取证。匹配的服务拒绝会保留错误，载荷被提前拒绝或传输失败时，适配器不会产生成功回执。
+
+RoboCasa 工作进程每代最多保留 4,096 个不同命令标识。原生服务每代的运动命令表上限为 65,536，Stop 使用独立表。达到上限后，服务在执行前拒绝新标识，完全相同的重试仍可返回保留结果。
+
+### 设置与可用性
 
 原生和 RoboCasa 预设均在 `movement.modes` 中声明 `binary`，`movement.limits` 为空。动作仅接受 `open` 或 `close`。预设读取健康状态的间隔为 `health_timing.poll_interval_ms=100`，超过 `stale_after_ms=500` 后视为过期。
 
@@ -92,11 +108,10 @@
 
 `0.2.7` 及更早的精确包保留旧字段、元数据和 `state` 输出；`0.2.8` 图须明确选择 `observation`。本页不代表候选包已发布。
 
-## RoboCasa 差异
+### RoboCasa 差异
 
-同一节点类型的预设节点 `hand` 使用 `robocasa` 服务的 `robocasa/gripper/right-gripper`，输入输出端口及 `action` 格式相同。观测通道为 `left_finger` 和 `right_finger`，值为米制滑动关节位置，样本时间来自工作进程的测量时钟（当前为 `simulation`）；不能当作原生夹爪百分比。
-
+同一节点类型的预设节点 `hand` 使用 `robocasa` 服务的 `robocasa/gripper/right-gripper`，输入输出端口及 `action` 格式相同。工作进程报告控制器实际的关节名称和位置，滑动关节使用米，转动关节使用弧度。适配器接受 1–32 个名称各异的有限通道，名称最长 64 字节。样本使用工作进程的测量时钟，当前为 `simulation`。关节位置使用关节局部坐标。`sample.frame_id` 取自硬件 profile，发现图使用 `joint_local`，预设使用设备 ID。旧版工作进程回复可使用备用名称 `left_finger` 和 `right_finger`。
 
 ## 参考位置
 
-[分组声明](../../../../tools/node/eos/hardware/gripper.py) · [命令转换](../../../../src/plugin/node/command.cpp) · [观测组装](../../../../src/plugin/node/observation.cpp) · [服务行为与 Stop](../../../core/adapter_cn.md)
+参见[分组声明](../../../../tools/node/eos/hardware/gripper.py)。

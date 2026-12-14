@@ -1,6 +1,6 @@
 # Package core
 
-[Docs](../README.md) · [中文](../../docs_cn/core/README_cn.md)
+[Docs](../README.md), [中文](../../docs_cn/core/README_cn.md)
 
 These pages cover this package implementation and its non-node contracts. [Node groups](../node/README.md) own public node ports; [architecture](../architecture.md) owns the overall data flow.
 

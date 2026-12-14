@@ -1,10 +1,9 @@
 # Release history and qualification records
 
-[中文](../docs_cn/changelog_cn.md) · [Docs](README.md)
+[中文](../docs_cn/changelog_cn.md), [Docs](README.md)
 
 These records retain historical package declarations, process-node behavior, design proposals, and checks at their recorded versions and dates. Old commands, owner relationships, dependency versions, and statements such as “current” or “remaining” inside a historical record apply to that record only. Use [start](start.md), [package](package.md), and [architecture](architecture.md) for the present service model. Candidate qualification does not publish a release; source, package, graph, node, ABI, and socket versions are independent.
 
-<a id="standard-hardware-contract-verification-2026-11-19"></a>
 ### Standard hardware contract verification (2026-11-19)
 
 The `0.2.8` source candidate registers all seven hardware types against the current EOS catalog. Its standard command contracts are inherited by the parts Dispatcher. Native and RoboCasa command graphs and a separate RoboCasa mode binding validate; unassigned hardware and direct skill-to-hardware bypasses reject. The plugin accepts standard payloads, checks required fields, frames, joint order, limits, and leases, and performs private wire translation. The owner selects unchanged standard forwarding from the registered input contract while retaining legacy package translation.
@@ -17,7 +16,6 @@ The camera adapter assigns a separate publication sequence to each camera instan
 
 On 2026-11-19, `cmake --build .local/package-build --target mujoco-eos-node -j2`, `ctest --test-dir .local/package-build -R '^eos-node-plugin' --output-on-failure`, and `clang-format --dry-run --Werror src/plugin/node.cpp` passed. The four plugin boundary tests cover two native and RoboCasa camera publications while the stub's simulator state sequence remains fixed, malformed RGB payload rejection, commands, service failure, and Stop. Complete output is in ignored `data/test/20261119-camera-sample-sequence/`. These source checks do not publish a package release.
 
-<a id="historical-020-process-candidate"></a>
 ### Historical 0.2.0 process candidate
 
 The historical default built `island/mujoco-sim@0.2.0`. `./build.sh --output <absolute-empty-directory> --version 0.2.x` selects an unpublished patch candidate; each published fix receives a new patch version. The release uses `isos.package@v1` schema `0.2.0` and contributes the `mujoco-v2` adapter family through `lib/libmujoco-eos-node.so`. The manifest records its SHA-256 in both `adapters` and `node_contributions.libraries`; the exact archive pins the same bytes. The output directory preserves the manifest asset basename, such as `mujoco-sim-v0.2.0-linux-x86_64.tar.gz`. Archive entries are path sorted with zero owner and timestamps, and gzip mtime is zero; repeated archives of fixed payload bytes have the same digest. `python3 tests/archive.py` checks this boundary. `bin/eos-mujoco-sim` remains the verified supervised child. The library exports `isos_node_v1` with create/start/input/health/stop/destroy, consumes the admitted node's `adapter.settings`, probes `strict-socket-v1`, and translates camera, base, and manipulator observations into generic `@v0.2` payloads. It accepts only `{"op":"observe"}` input; it rejects direct movement. The historical `sim-hardware` set contains only the simulator process and JPEG camera (12 MiB observation JSON cap), with `jpeg` capability. Base and manipulator remain in the resource catalog but outside managed graphs until actuator Stop proof is complete. EOS must own Dispatcher admission and physical stop proof before a command set may be published.
@@ -26,7 +24,6 @@ For `isos pkg check --source`, export `MUJOCO_ROOT` to the local 3.3.1 installat
 
 On the 2026-11-11 Linux x86_64 qualification host, the real MuJoCo 3.3.1 build passed all 29 CTest cases, including the native adapter, package catalog, strict socket, camera failure, Stop, and scene viewer checks. Set `MUJOCO_ROOT=<absolute MuJoCo 3.3.1 root>` for the build and the package process host input. When launching IsOS, also set `LD_LIBRARY_PATH="$MUJOCO_ROOT/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"` so the EOS-owned simulator child can load `libmujoco.so.3.3.1`; the package archive does not contain that library. The checked `0.2.0` source candidate passed `isos pkg check --source ... --version 0.2.0 --graph ...` with managed Run, camera observation, logs, and Stop. Complete local build and CTest output is under ignored `data/test/20261111-real-mujoco/`; IsOS qualification evidence is recorded by its own check output. This is source qualification evidence, not a claim that a GitHub release is already published.
 
-<a id="historical-012-candidate-notes"></a>
 ### Historical 0.1.2 candidate notes
 
 The `0.1.2` bundle below is a local development candidate using MuJoCo 3.3.1. It is not a published release; historical `0.1.1` evidence later on this page remains tied to MuJoCo 3.16.0.
@@ -92,7 +89,6 @@ or `error.message`. Operations refer to the live state:
 step count. Values are finite and movement bounds are enforced by the engine.
 The v2 socket is owner-only (`0600`) and removed on normal shutdown. IsOS verifies the package and passes the executable and scene to EOS. EOS starts the simulator as its direct child and connects its hardware adapters as socket clients. The scoped R06 replay proved physical stop before termination and reap for both scenes; R05 cleanup alone did not prove that.
 
-<a id="verification"></a>
 ### Verification
 
 On 2026-10-30, `cmake --build build -j4` and all ten CTest cases passed on
@@ -111,12 +107,10 @@ The earlier six-node preset and port metadata passed `python3 tests/nodes.py` (f
 
 An isolated IsOS home linked the previous `bundle-r3`, previewed `sim-hardware` with a scene and socket, and validated the resulting graph through EOS `aether-profile`. That preview added six nodes, kept package pins only on the four former MuJoCo types, and reported three IsOS-owned processes. Reproduction details are in `logs/test/20261030-general-interfaces/graph-preview.log`. That earlier replay is historical evidence; the current two-node `0.2.1` camera set needs a new cross-owner replay.
 
-<a id="package-version-011-check-2026-10-31"></a>
 ### Package version 0.1.1 check (2026-10-31)
 
 `python3 tests/nodes.py`, `python3 tests/release.py`, and `ctest --test-dir build --output-on-failure` passed (10 simulator tests). `python3 tools/bundle.py --build-dir build --output logs/test/20261031-version-alignment/bundle` staged a bundle whose release and descriptor report package `0.1.1`. Descriptor schema and socket protocol remain `2.0.0`. Output is in ignored `logs/test/20261031-version-alignment/`.
 
-<a id="isos-and-eos-deployment"></a>
 ### IsOS and EOS deployment
 
 For the current IsOS/EOS path, build and link a local `island/mujoco-sim@0.1.2` bundle as described in the [backend guide](start.md). The published v1.0.1 package uses the retired graph shape; its [release guide](#package-release-record) remains for historical installations. MuJoCo 3.3.1 is an operator-provided dependency; set `MUJOCO_ROOT` to the real installation before building the bundle and running the graph.
@@ -147,12 +141,10 @@ Stop through `isos deployment stop` after inspecting the result and current run 
 
 The v2 package permits `MUJOCO_GUI=1` in the simulator node's `settings.env`. It opens a live X11 view from the same simulator engine used by the v2 socket. The standalone `--gui` launcher below opens a separate static MuJoCo viewer instead. See [backend.md](start.md) for the node and socket contracts.
 
-<a id="package-release-record"></a>
 ### Package release record
 
 [中文](../docs_cn/changelog_cn.md#软件包发布记录)
 
-<a id="011-release--2026-11-04"></a>
 ### `0.1.1` release — 2026-11-04
 
 **Status:** `v0.1.1` is published from the exact binary build source `04b65882cd11b0aff8ce56473164691dbd662196`. Fresh public downloads match the selected manifest and archive hashes below. A focused clean IsOS home verified and installed the public package, selected the scene and devices, applied the graph, launched EOS to ready, and confirmed Stop and child reap. The later five-owner released-asset replay passed its stated Q04/M5 gate, with the scope and limits recorded below. Rebuilding from a later documentation commit produces a different candidate and requires new verification.
@@ -165,7 +157,6 @@ The v2 package permits `MUJOCO_GUI=1` in the simulator node's `settings.env`. It
 
 **Known limits.** This qualification used a local simulated hosted Origin and the native Ubuntu 24.04 asset. It does not establish a public HTTPS deployment, another architecture or distribution, a physical robot cutover, or a high-rate actuator channel. MuJoCo remains an external runtime dependency. The package does not expose benchmark truth to EOS or EGIA.
 
-<a id="exact-published-bytes-and-candidate-checks"></a>
 #### Exact published bytes and candidate checks
 
 The frozen Q04 final-5 candidate was built from source commit `04b65882cd11b0aff8ce56473164691dbd662196`. Its selected **input** `release.json` SHA-256 is `c421039753c24ffc74658d6b1dfe5c9de6a1ed77b64df8fbaee77063da837096`; the archive is 8,797,162 bytes with SHA-256 `bb2862b01c3ccab8b68570e766a0ad26c8c5783b3c87cf99225eb0edb7a260f4`. The IsOS-installed manifest is a separate byte stream and is not the publication input. Current remote `master` contains later documentation only; `v0.1.1` peels to the exact build source, as required by IsOS package provenance. The newly created tag was initially placed on the documentation descendant and corrected immediately after publication; the manifest and archive bytes did not change. Any non-documentation change requires a new build, manifest, digest and clean-home replay.
@@ -196,7 +187,6 @@ The last command compares the reviewed build source with the current documentati
 
 The documentation review reran `git ls-files -z '*.cc' '*.cpp' '*.h' '*.hpp' | xargs -0 -r clang-format --dry-run --Werror`, `cmake -S . -B logs/test/20261104-q04-release-notes/build -DMUJOCO_ROOT=<MuJoCo 3.16.0 root>`, `cmake --build logs/test/20261104-q04-release-notes/build -j4`, and `ctest --test-dir logs/test/20261104-q04-release-notes/build --output-on-failure` on the reviewed master base: formatting passed and CTest passed 26/26. The R05/R06 fixture matrices passed 31/48 cases, five node-contribution tests passed, local document links passed, and the copied selected manifest/archive/ELF checks above passed. Complete local output is ignored by Git under `logs/test/20261104-q04-release-notes/`; this rerun checks the current source, while the frozen Q04 archive remains the exact release candidate.
 
-<a id="postpublication-checks"></a>
 #### Postpublication checks
 
 The first public download check passed: `sha256sum` returned the selected `c421039…` manifest and `bb2862…` archive digests, the archive had 56 safe members, and remote `v0.1.1^{}` resolved to `04b65882cd11b0aff8ce56473164691dbd662196`. An independent clean-home smoke used those downloaded bytes with IsOS `c45011f`, public EOS candidate `a4b66d3`, and MuJoCo 3.16.0; package verification/install, `pick-place` preview, Validate/Apply, managed readiness and confirmed Stop/reap passed. The complete local output is under `/home/ashex/q04t/mujoco-public-smoke/`. That was the initial published-byte smoke. The later [five-owner released-asset replay](https://github.com/Island-Team/Island-eos/blob/master/docs/island/q04-merged-qualification.md#seventh-attempt-published-owner-assets-2026-11-04-approved) used the published MuJoCo archive in a clean IsOS home and passed its released-asset main, Restart, migration, and Stop profile. It complements the separately sealed merged-head six-case replay. The release gate is complete for that stated scope; the published-asset replay did not render a UI Vision frame or exercise public HTTPS Origin.
@@ -212,14 +202,12 @@ stat -c '%s %n' "$download/mujoco-sim-v0.1.1-linux-x86_64.tar.gz"
 git ls-remote --tags origin refs/tags/v0.1.1
 ```
 
-<a id="aether-v2-node-candidate-details"></a>
 ### Aether v2 node candidate details
 
 `tools/bundle.py` stages the local `island/mujoco-sim@0.1.2` backend, a schema v4 `release.json`, and a checksummed archive. Its `node_contributions` declares one package-owned simulator process type, the `mujoco-v2` adapter family, and the `sim-hardware` node set. The set uses generic EOS camera, base, manipulator, gate, and primitive binding types. Each hardware node selects and pins the MuJoCo adapter in its settings; the package does not own those generic types. IsOS verifies the release and lists the nodes after install or link; graph preview and apply remain explicit operator actions. The backend descriptor still owns executable, scene, device, and MuJoCo library metadata. See the [backend guide](start.md) for build and validation steps.
 
 For the native `0.1.2` candidate, run the CMake/CTest gates first, then invoke `tools/bundle.py --build-dir <build> --mujoco-root "$MUJOCO_ROOT" --output <empty directory>`. The builder stages the CMake-installed executable and inspects it before archiving. Review `assets[0].libc`, `tested_ubuntu`, `required_libraries`, archive digest, and an extracted archive's `readelf -d bin/eos-mujoco-sim` output. The Ubuntu 24.04 host currently records `glibc>=2.39` and the exact MuJoCo 3.3.1 SONAME. The archived executable relies on IsOS's managed `LD_LIBRARY_PATH` for the external MuJoCo library. Do not publish a candidate until a clean IsOS-managed relocation and stop replay passes.
 
-<a id="earlier-published-release"></a>
 ### Earlier published release
 
 Version 1.0.1 is published as a GitHub Release and in the Island package-center catalog for `island/mujoco-sim`. The older v0.1.0 entry remains in the legacy catalog schema; v1.0.1 uses an IsOS schema v4 manifest.
@@ -258,12 +246,10 @@ After uploading, verify the release source, asset bytes, licenses, digest, requi
 
 To inspect archive layout without claiming qualification, pass `--skip-tests`. Do not submit that candidate for approval.
 
-<a id="current-012-candidate-verification-2026-11-11"></a>
 ### Current `0.1.2` candidate verification (2026-11-11)
 
 From this source checkout, `python3 tests/nodes.py` and `ctest --test-dir build -R '^(scene-catalog|bundle-catalog|strict-socket|strict-stop-lane|strict-stop-lane-navigation)$' --output-on-failure` pass. Build with `python3 tools/bundle.py --build-dir build --mujoco-root "$MUJOCO_ROOT" --output <empty-directory>`, then run `isos pkg verify <bundle>/release.json <archive>` and `ISOS_HOME=<isolated-home> isos pkg link island/mujoco-sim 0.1.2 <bundle> --manifest <bundle>/release.json`; both pass against the current IsOS source. `aether-profile catalog --node-types <linked-node-types.json>` accepts the contributed process and reports `mujoco-v2` as not compiled. The current IsOS preview calls an EOS `validate --file` command that this EOS profile does not expose, so graph Apply and managed readiness are not qualified by these checks. Full CTest passed 25/27 tests; the two scene-view checks require `bin/compile` and `bin/simulate`, which the local MuJoCo installation lacks. Complete local outputs are under ignored `data/test/20261111-general-hal/`.
 
-<a id="package-qualification-records"></a>
 ### Package qualification records
 
 Selector checks passed on 2026-11-15: `python3 tests/nodes.py` (14 tests), `python3 -m json.tool config/package-config.json`, and `git diff --check`. The node test checks options against the scene catalog, the verified task, and sample defaults. Full command output is under ignored `data/test/20261115-package-selectors/`.
@@ -274,7 +260,6 @@ On 2026-11-13, the 2048-pixel candidate passed 18 Python tests, all 33 CTest cas
 
 The `0.2.5` source candidate passed 24 RoboCasa Python boundary tests, 11 node-contribution tests, and all 34 CTest cases on 2026-11-15. The packaged launcher rejected missing and nonexecutable interpreters and an unprepared Python environment before creating its socket. IsOS `pkg check --source <checkout> --version 0.2.5 --output <empty evidence directory> --graph <RoboCasa graph> --graph <native graph> --package-config <local package.toml>` reported `qualified:true`, with static verification, native ABI, owner validation, and managed replay passed for both presets. The exact inputs and complete logs are under ignored `data/test/20261115-general-hardware/`; its `pkg-check/check.json` identifies the checked source commit and asset digest. This is candidate qualification, not release publication.
 
-<a id="historical-process-node-declaration-020"></a>
 ### Historical process node declaration (0.2.0)
 
 The historical `isos.package@v1` schema `0.2.0` `release.json` adds `node_contributions.processes[]` for `eos.process.mujoco.simulator@v0.2`. IsOS verifies the declaration against archived bytes and the contributed process type. EOS implements the named lifecycle adapter. Previously verified releases containing the historical `@v1.0` type remain readable through their existing reader path; this manifest does not contribute that type. Graphs store the exact package pin and stable scene ID, never resolved paths.
@@ -300,7 +285,6 @@ The package build entrypoint is `build.sh --output <empty-absolute-directory>`. 
 
 **Owner and status.** This repository owns the MuJoCo-specific `backend-v2.json` descriptor and `node_contributions` in its current release manifest. The P02 sections below document the historical 0.1.2 candidate; the current source uses the 0.2.0 contract above. IsOS owns the general release-manifest schema, verified receipt and package admission, graph revision, and `/node-options` response. `tools/bundle.py` emits the P02 catalog and `@v0.2` process contribution; IsOS semantic admission and the generic P03 option API are implemented in their owner repository; the pinned R05 replay verifies their use with this package. `backend-v2.json`, schema `2.0.0`, protocol name `mujoco-v2`, and socket wire `2.0.0` remain compatibility identities when the authored graph format is `0.2.1`.
 
-<a id="historical-012-descriptor-fields"></a>
 ### Historical 0.1.2 descriptor fields
 
 | Field | Type / unit | Purpose / owner | Default, validation and compatibility |
@@ -318,7 +302,6 @@ The package build entrypoint is `build.sh --output <empty-absolute-directory>`. 
 
 The historical descriptor has no human scene/device descriptions, scene profile or per-scene digest. Its device map is package-wide. IsOS's existing resolver checks containment and referenced file bytes; its P02 companion adds descriptor-level profile and digest checks. The simulator engine itself checks the profile when loading a scene.
 
-<a id="p02-descriptor-extension"></a>
 ### P02 descriptor extension
 
 The following fields are additive within descriptor schema `2.0.0`. `scenes[].id` and `devices.<kind>` remain the stable values stored in graph settings; paths, XML markers and hashes are package metadata only. `catalog_version:"0.1.0"` is the sole target discriminator. When it is present, every scene must supply `label`, `description`, `profile` and `sha256`, and `device_catalog` must be complete. When absent, none of those target fields may appear anywhere; that exact old shape is legacy-only. Any partial mix fails as `mujoco_catalog_incomplete`; an unknown catalog version fails as `mujoco_catalog_unsupported`, both before option publication. An already verified historical descriptor without metadata remains readable for its legacy graph behavior, but IsOS does not synthesize new-graph options from it. This decision is made from the descriptor's shape and exact discriminator, never from a filename or a guessed package version.
@@ -342,7 +325,6 @@ The following fields are additive within descriptor schema `2.0.0`. `scenes[].id
 
 The P02 descriptor is frozen in [`target-descriptor.json`](../tests/fixtures/scene_catalog/target-descriptor.json); [`legacy-descriptor.json`](../tests/fixtures/scene_catalog/legacy-descriptor.json) freezes the exact old shape. The bundle builder computes both scene SHA-256 values from copied XML and checks the profile markers, declared model elements, and referenced assets before packaging. Relative MJCF asset references may traverse up from the scene directory only while remaining within the verified bundle; missing, escaping or linked assets fail. Real engine load and replay remain in CTest.
 
-<a id="p02-contribution-and-graph-boundary"></a>
 ### P02 contribution and graph boundary
 
 The package contributes one new process type, `eos.process.mujoco.simulator@v0.2`, at `eos/process/mujoco`, while previously verified releases with `eos.process.mujoco@v1.0` remain readable through their legacy path. The new type declares `implementation:{"kind":"managed_process","interface":"mujoco-v2","version":"1","lifecycle_adapter":"mujoco-v2"}` and has a nonblank `description`; its `scene` setting has a nonblank description and `selector:{"provider":"package","resource":"scene","package_from":"node.package"}`. `socket` (owner-only Unix socket path), optional `env` (string table) and `start_timeout_ms` (positive integer milliseconds) have described types and validation. Process status and health are runtime-owned and are not graph ports. The process instance pins `node.package:{"id":"island/mujoco-sim","version":"0.2.0"}`; it never stores a resolved executable or scene path in settings. This sidecar adds no actuator or safety adapter route.
@@ -353,7 +335,6 @@ The current `sim-hardware` node set targets graph `0.2.1` and contains the packa
 
 P03 owns the generic `GET`/`POST /node-options` grouping by `(node_path,setting)`, selected-value echo and unavailable-option presentation. This package supplies selector declarations and verified catalog metadata; it does not define an HTTP envelope. R05 owns strict socket feature negotiation, request `node`/operation validation and command deduplication. A P02 catalog entry alone is not socket enforcement evidence; the R05 strict health and device-operation tests provide that proof for managed launch.
 
-<a id="p02-diagnostics-and-isos-admission-target"></a>
 ### P02 diagnostics and IsOS admission target
 
 IsOS retains the P01 diagnostic shape `{code,path,message,id,version,stage}` and its HTTP 422 admission result. P02 adds the stable `code` values below. `stage` is `descriptor` for direct package metadata checks and `admission` for a selected graph setting or external library check. A direct install/link/verify operation has `path:""` as P01 requires; the frozen fixture's `mutation.path` identifies the descriptor field being tested. During Validate, Apply, Run or Restart, `path` is the exact graph JSON Pointer in the table, with instance IDs taken from the candidate graph. The examples use the `sim-hardware` preset's `simulator` and `arm` IDs; a base device fault points to the corresponding `drive` adapter setting. A malformed catalog is rejected during package verification before a graph setting can be selected; its graph-time path is the process `package` pin. Messages are bounded corrective text, never a raw XML parse error, local path or environment value. An unrelated installed package cannot block a graph that does not pin it.
@@ -404,44 +385,36 @@ For a selected `navigation` scene whose XML declares `eos_benchmark_pick_place_v
 
 The general `release.json` fields (`id`, `version`, digest, architecture, source, license and assets) follow IsOS's package contract. This package contributes the new process type, the `mujoco-v2` adapter family and `sim-hardware` node set. The package owns only the simulator process type. Camera, base, and manipulator types remain generic EOS types. A node instance's `description` describes that configured instance; the registered process `NodeType.description` describes the reusable type. Old verified sidecars without type descriptions retain their compatibility fallback.
 
-<a id="native-012-asset-requirements"></a>
 #### Native `0.1.2` asset requirements
 
 The candidate archive contains the CMake-installed `bin/eos-mujoco-sim`, with no absolute `RPATH` or `RUNPATH` from the build tree. The `release.json` asset records `libc` as `glibc>=major.minor` measured on the native build host, `tested_ubuntu` as that host's Ubuntu release, and `required_libraries` as the sorted resolved SONAME closure of the installed executable. On the Ubuntu 24.04 qualification host the conservative libc claim is `glibc>=2.39`. The directly needed and resolved MuJoCo SONAME must be exactly `libmujoco.so.3.3.1` and resolve beneath the selected `MUJOCO_ROOT/lib`; an absent or mismatched SONAME or any unresolved library blocks archive creation. The archive does not include the external MuJoCo library. IsOS resolves `MUJOCO_ROOT` and passes its library directory in `LD_LIBRARY_PATH` to the EOS-managed simulator child; a graph setting or package pin never embeds the build host's path. `required_libraries` and `tested_ubuntu` describe the tested native target, not a promise that an untested host is compatible.
 
-<a id="historical-contribution-compatibility"></a>
 ### Historical contribution compatibility
 
 Historical verified sidecars contributed only `eos.process.mujoco@v1.0`, had no process-type description or selector, and composed a `1.0.0` graph with fixed device IDs. Old sidecars may receive a catalog-only description fallback from their readers, without changed verified bytes. The current builder emits one `eos.process.mujoco.simulator@v0.2` process type and a two-node `0.2.1` camera-only set; IsOS accepts and verifies the new descriptor before publishing this preset as a graph option. Package assets may use the same P03 option mechanism later; this release defines no `egia.tensor` execution.
 
-<a id="historical-v020-binary-adapter"></a>
 ### Historical v0.2.0 binary adapter
 
 The release schema `0.2.0` declares `adapters:[{"family":"mujoco-v2","library":"lib/libmujoco-eos-node.so","sha256":"<64 lowercase hex>"}]` and an identical `node_contributions.libraries` path/digest. This library implements the versioned `isos_node_v1` C ABI; it is not a second simulator process. EOS passes the admitted graph instance to `create`, owns callback lifetime and the simulator child, and calls `stop` before unloading. A successful plugin Stop means observation callbacks are quiescent; EOS separately proves actuator stop through the strict companion socket before child termination. The first `sim-hardware` set contains only the simulator process and JPEG camera. Base and manipulator remain cataloged resources but are unavailable for managed execution until EOS proves actuator Stop.
 
-<a id="local-verification"></a>
 ### Local verification
 
 On 2026-11-08, `./launch.sh --robocasa --seed 42 --steps 20` completed twice with the same task instruction, 20 steps, and `success: false`. This confirms the upstream task loads and its success rule is queried; it does not establish an agent policy score. The C++ MuJoCo 3.3.1 build passed 27/27 CTest cases.
 
-<a id="local-verification-2026-11-16"></a>
 ### Local verification, 2026-11-16
 
 The native custom-scene GUI replay passed and exited automatically. IsOS `pkg check` passed for native and RoboCasa full graphs at candidate version `0.2.6` with 256 × 192 camera settings; `tests/package_logs.py` found matching service output and EOS run IDs. The three-kitchen GUI record and headless replay completed for `1:1`, `2:2`, and `3:3`, with three actions and matching summaries per kitchen. The bounded actions did not complete the `CloseFridge` task; this replay verifies launch, action delivery, deterministic replay, GUI exit, and cleanup. Complete local output is under ignored `data/test/20261116-full-interfaces/`, including `robocasa-three-final/summary.json`.
 
-<a id="local-verification-2026-11-18"></a>
 ### Local verification, 2026-11-18
 
 The 0.2.7 source candidate with the package-owned RoboCasa setup helper passed 15 node tests, the archive digest check, and all 35 CTest cases. An IsOS topic build with package setup descriptor support passed `pkg check` for both native and RoboCasa full graphs, including managed Apply, readiness, interfaces, logs, and Stop. The check report records its exact source commit; the IsOS topic commit was `182403ab0`. An isolated CLI install showed the RoboCasa prompt, preserved configuration when declined, and saved populated paths when accepted using an already prepared local runtime. The fresh network download path was not replayed here. Full package and CLI output is under ignored `data/test/20261118-release-027-audit/`, especially `pkg-check-027-setup-3/`, `setup-decline.log`, and `setup-accept.log`. This is candidate evidence; IsOS review and publication precede a 0.2.7 package release.
 
-<a id="scene-runtime-and-integration"></a>
 ## Scene runtime and integration
 
 **Status:** The scene engine, framed socket, package-owned P02 scene/device catalog, and IsOS P02/P03 admission and options are implemented. R05 strict launch and health integration passed scoped IsOS → EOS → MuJoCo qualification on pinned heads. The R06 MuJoCo stop lane is merged and a scoped real IsOS → EOS → MuJoCo stop replay passed. Broader R06 failure qualification and full M3 control qualification remain open. Product release `0.1.1` does not make socket protocol `2.0.0` a product release.
 
 The owner contracts are [package descriptor and contributions](package.md), [MuJoCo-owned socket](core/adapter.md), and [benchmark RPC](core/benchmark.md). This design describes the algorithms rather than redefining their payloads.
 
-<a id="target-activation-algorithm"></a>
 ### Target activation algorithm
 
 1. IsOS obtains the exact P01-verified package handle and checks the P02 scene profile, XML digest, device map, per-scene device support and external MuJoCo library. It passes only stable IDs and availability reasons to the later P03 option resolver. Package installation does not edit the graph.
@@ -450,7 +423,6 @@ The owner contracts are [package descriptor and contributions](package.md), [MuJ
 4. The dispatcher admits each actuator command before the adapter sends it. EOS verifies graph node, device kind, scene and package pin; the simulator validates the exact device/operation pair and finite scene bounds, then deduplicates `(node,command_id)` to protect identical bounded transport retransmission. EOS never replays an uncertain released command automatically. The merged R06 companion lane supplies the physical fence and separate base/arm proof; EOS and IsOS still own admission closure, receipt classification, and process cleanup.
 5. On shutdown EOS closes command admission, requests stop for every admitted actuator with a bounded deadline, records any missing acknowledgment, then terminates and reaps its child. IsOS reports deployment stopped only after EOS exits or a bounded forced-stop path is recorded. The simulator removes owner-only sockets on normal exit.
 
-<a id="p02-catalog-construction-and-compatibility"></a>
 ### P02 catalog construction and compatibility
 
 The bundle builder retains the authored stable scene IDs, derives their digests from packaged XML bytes, and cross-checks the device catalog against the engine-supported camera, base and arm model elements. A deterministic fixture pins the expected profile markers, all three device IDs and the package-owned process type. A build or candidate bundle fails when a declared marker differs from the sole marker in the XML, when a model lacks an element required by a declared device, or when a scene or device ID duplicates another. Real MuJoCo engine load and replay tests establish that these XML files remain usable; XML catalog checking alone does not establish model compatibility.
@@ -461,7 +433,6 @@ The new `sim-hardware` preset contains seven nodes in the EOS core and relies on
 
 The design review fixture check parses the four JSON fixtures, verifies the target/legacy discriminator shapes and frozen diagnostic tuples, hashes both repository scene XML files, checks each declared profile marker and device/scene relation, and validates relative Markdown links. Full output is in `logs/test/20261101-p02-design/fixture-doc-check.log`. The implementation replay uses `python3 tests/catalogtest.py`, `python3 tests/nodes.py`, `python3 tests/release.py`, `cmake -S . -B build-p02 -DMUJOCO_ROOT=<absolute MuJoCo 3.16.0 root>`, `cmake --build build-p02 -j4`, `ctest --test-dir build-p02 --output-on-failure`, and `python3 tools/bundle.py --build-dir build-p02 --output logs/test/20261101-p02-scene-catalog/bundle`. On Linux x86_64 with MuJoCo 3.16.0, 12/12 CTest cases passed, including real scene engine load, replay and archive construction; the staged bundle contains two hashed scenes, three described devices, both process identities, and a seven-node preset. Full output is in `logs/test/20261101-p02-scene-catalog/`. A historical probe against the then-current IsOS P01 binary rejected the new additive descriptor because its strict decoder still accepts only legacy fields (`isos-p01-link.log`); the later IsOS P02 slice resolved this earlier dependency, as the R05 clean-home replay below confirms.
 
-<a id="target-command-and-log-algorithms"></a>
 ### Target command and log algorithms
 
 **R05 simulator implementation.** The [socket contract](core/adapter.md) owns the exact flag, health fields, bounds, errors and retention. IsOS generated config selects a verified package and scene for an EOS-managed launch. EOS derives `--managed-strict-socket` from that managed launch, not from a graph-writable setting. In strict mode the simulator rejects both historical gRPC `SimulatorService` and benchmark socket arguments. `SimulatorService.Execute` would otherwise be a second actuator route outside Dispatcher, while benchmark Reset/Step could change the same engine state. A trusted evaluator uses a separate direct launch. Direct launches without the flag preserve the existing legacy framed, gRPC and benchmark behavior under wire `2.0.0`.
@@ -478,14 +449,12 @@ Emit a sanitized JSONL event once for startup identity (package, scene ID, proto
 
 **R05 implementation review fixes:** Duplicate motion/stop responses retain their original `timestamp_ns`, `sequence`, admission and error; only the transport `id` changes. A live two-client replay test compares both responses and proves that a late duplicate does not restart the physical base lease. Strict camera health renders a frame before advertising its feature; a test-only EGL preload forces failure and verifies `device_unavailable`. The final gate commands and results are in ignored `logs/test/20261102-r05-strict-review-fixes/gates.log`.
 
-<a id="r05-cross-owner-qualification"></a>
 ### R05 cross-owner qualification
 
 The sealed EOS evidence at `logs/test/20261102-r05-cross-owner-qualifier/qualification.md` and independent `reviewer-verdict.md` is pinned to EOS `9701a4d449249a3cd90bd5bd8d2ba98809d59435`, MuJoCo `41e17107b7c7abe43cd29cc388b7dd157979d476`, and IsOS `1db1aa52df959f06e7c494797edd09a2b5289bcf`. Its 85 sealed files passed `sha256sum -c evidence.sha256`; `commands.txt` and complete logs in that directory reproduce the checks. The reviewer approved scoped R05 owner-row completion after normal PR checks and status documentation.
 
 Fresh IsOS homes linked the exact package, selected pick-place and navigation, Validated and Applied, then ran EOS, which launched the verified simulator as its direct child. Each scene passed strict camera/base/arm health, read-only capture and observations, ready-event ordering, and child/socket/grant cleanup. The pick-place replay covered two process generations and rejected the old grant. Negative tests rejected wrong scene, wrong device, and tampered linked assets without changing saved or active state. MuJoCo strict CTest passed 7/7 focused cases, EOS wire 8/8, process 16/16, real child both scenes, and durable uncertain-command no-replay checks. The live EOS catalog exposed only `safety.estop` because the MuJoCo adapter has no `has_terminal_stop_fence`; `base.velocity` and `arm.movej` were withheld before Submit. The replay released no managed movement. R06 must prove the physical stop fence, dedicated stop lane, separate base/arm acknowledgments and safe termination order before full M3 first-use control can be claimed.
 
-<a id="r06-stop-lane-design-target"></a>
 ### R06 stop-lane design target
 
 The [owner socket contract](core/adapter.md#r06-managed-stop-contract) fixes the additive fields, stable errors, 1000 ms stop deadline, 250 ms per-connection ingress deadline, and `strict-stop-v1` feature. The [48-case design matrix](../tests/fixtures/strict_stop_lane/cases.json) pins failure, concurrency and lifecycle cases. The three-worker ingress change passed independent design and implementation review and merged in PR #21. Scoped cross-owner safe-stop replay passed; broader failure qualification remains open.
@@ -500,7 +469,6 @@ Rendering must leave the command-state lock after a bounded immutable state snap
 
 **R06 implementation candidate evidence, 2026-11-02:** On Linux x86_64 with GCC 13.3 and MuJoCo 3.16.0, run `cmake -S . -B build -DMUJOCO_ROOT=/home/ashex/mujoco-3.16.0-linux-x86_64/mujoco-3.16.0`, `cmake --build build -j4`, and `ctest --test-dir build --output-on-failure`. The initial 21 CTest cases passed, including the R05 compatibility cases, real pick-place/navigation stop sockets, eight blocked main ingress frames, two blocked companion ingress frames, generation restart rejection, old-key replay after stop, engine-level delayed write and active-arm interruption, and a graphics call held after capture snapshot while stop completed and the old frame was discarded. Independent review found three P1 races; the follow-up added deterministic blocked-engine, companion-health and JPEG-publication tests, with the full 23-case result recorded in `logs/test/20261102-r06-strict-stop-review-fixes/`. A further review found that the 250 ms ingress timer began after dequeue. The accept-time correction carries an absolute deadline in each queue entry, checks expiry after the final read, and adds a three-worker companion ingress pool so two earlier partial frames cannot consume a valid stop's entire accept-relative budget. The new test holds all three workers with partial frames, verifies the fourth partial frame was accepted, pauses the child past its original deadline, checks immediate closure after resume, and checks valid stop classification behind two partial frames. The 24-case full suite, R06/R05 fixtures, Python compile and diff checks are recorded in ignored `logs/test/20261102-r06-strict-stop-accept-deadline/`; the queued accept-deadline regression passed ten repetitions and independent design and implementation re-reviews approved exact head `212f757`. Complete initial output and exact commands are in ignored `logs/test/20261102-r06-strict-stop-implementation/`. The owner tests alone do not prove EOS safe-stop behavior; the scoped cross-owner replay below verifies confirmed and unknown outcomes, while broader R06 qualification remains open.
 
-<a id="r06-owner-merge-and-scoped-cross-owner-replay"></a>
 ### R06 owner merge and scoped cross-owner replay
 
 [PR #21](https://github.com/Island-Team/isos-mujoco-sim/pull/21) squash-merged reviewed head `212f7572205eee3dd271d876bf9779eecb76d1f1` into `master` at `c171208f0ef605fd4d5275d75567928713c50e96`. The owner gate passed 24/24 CTest cases, ten repetitions of the accept-deadline regression, and the frozen R06 48-case and R05 31-case fixture checks. Complete owner output is under ignored `logs/test/20261102-r06-strict-stop-accept-deadline/`.
@@ -525,18 +493,14 @@ For the native `0.1.1` release, CMake keeps `MUJOCO_ROOT/lib` in the build-tree 
 
 **Native release evidence, 2026-11-03:** On Ubuntu 24.04 x86_64 with glibc 2.39 and MuJoCo 3.16.0 under `/home`, `cmake -S . -B build-native -DMUJOCO_ROOT=<root>`, `cmake --build build-native -j4`, `TMPDIR=<home temp> ctest --test-dir build-native --output-on-failure -j2`, `python3 tests/catalogtest.py`, `python3 tests/nodes.py`, `python3 tests/release.py`, and `git diff --check` passed. CTest was 26/26, including negative native requirements and an archive extraction plus relocated strict-socket launch with an environment matching IsOS's backend resolver. `tools/bundle.py --build-dir build-native --mujoco-root <root> --output logs/test/20261103-native-release-metadata/bundle` produced an asset with `glibc>=2.39`, `tested_ubuntu:["24.04"]`, the resolved SONAME closure, and archive SHA-256 `eebf8f1e8267b8a766ae4c25dc657516a0b645bdf5867cef974d5535a67a383b`. The installed ELF has no RUNPATH/RPATH. `isos pkg verify <manifest> <archive>` accepted the exact archive on this host. Complete output is under ignored `logs/test/20261103-native-release-metadata/`. A separate clean IsOS/EOS managed replay is still required before publication.
 
-<a id="timing-and-failures"></a>
 ### Timing and failures
 
 MuJoCo advances in fixed 2 ms physics steps. A reset sets a deterministic seeded initial state and pauses real-time stepping. The evaluator can advance a bounded number of steps, inspect state, score, and resume live stepping. Repeatability requires the same scene version, seed, command sequence, and stepping schedule; asynchronous real-time observation is not a deterministic replay contract.
 
 Startup fails for a missing or invalid scene, missing required scene elements, or an unusable socket. Unavailable or unsupported devices and commands fail through the EOS-facing service. The benchmark service reports reset or step errors in `StateResponse.ok` and `error`. Ground-truth fields that are irrelevant to a scene should not be used as an agent input or inferred as a goal.
 
-**Related:** [Usage](start.md) · [Simulator RPC](core/native.md) · [Benchmark RPC](core/benchmark.md)
+**Related:** [Usage](start.md), [Simulator RPC](core/native.md), [Benchmark RPC](core/benchmark.md)
 
-<a id="legacy-caller-audit"></a>
-
-<a id="legacy-caller-audit-2026-11-04"></a>
 ### Legacy caller audit (2026-11-04)
 
 [中文](../docs_cn/changelog_cn.md#旧实现调用者核查2026-11-04)
@@ -552,7 +516,6 @@ The managed IsOS path uses the strict framed v2 socket. The following older path
 
 No candidate above is unused implementation. The IsOS-managed child still starts with `--managed-strict-socket` and only the owner-only v2 and companion stop sockets.
 
-<a id="current-baseline"></a>
 ### Current baseline
 
 - Commands: `eos-mujoco-sim --help` lists direct `--socket`, `--benchmark-socket`, optional `--v2-socket`, and `--managed-strict-socket`; `launch.sh`/`kill.sh` own a standalone process; `benchmark-eval` is evaluator-only.
@@ -560,12 +523,10 @@ No candidate above is unused implementation. The IsOS-managed child still starts
 - Interfaces: the direct historical gRPC simulator and benchmark sockets remain private; the managed path exposes only the framed v2 socket and derived `.stop` companion. The exact request and response contract is `docs/core/adapter.md`.
 - Graph versions: `tools/nodes.py` emits seven `@v0.1` registered types; `tools/catalog.py` emits catalog `0.1.0`. IsOS owns authored graph versioning and persistence; the simulator does not edit the applied graph.
 
-<a id="remaining-qualification"></a>
 ### Remaining qualification
 
 The `v0.1.1` package is published, and the selected Q03/Q04 replays below passed. Broader R06 failure qualification remains open for forced timeout or kill, GUI unavailability, stale or wrong pipe, and crash recovery. Full logging and first-failure discovery through IsOS still require end-to-end verification. Record exact package and owner pins, run IDs, commands, and outcomes for each new qualification run.
 
-<a id="q03-simulator-qualification-design"></a>
 ### Q03 simulator qualification design
 
 [中文](../docs_cn/architecture_cn.md)
@@ -574,21 +535,18 @@ The `v0.1.1` package is published, and the selected Q03/Q04 replays below passed
 
 **Q03 owner baseline (2026-11-03):** the direct socket harness is implemented in `tests/q03bench.py`, with private `benchmark-reset` and negative unit tests. The measured run is local evidence, not the cross-owner installed replay or release approval. Complete initial output remains in ignored `logs/test/20261103-q03-mujoco/`; the final renderer-probe bundle is in `logs/test/20261103-q03-mujoco-review-final/`, and the collision-free raw samples and six child logs are in `logs/test/20261103-q03-mujoco-review-final-2/`.
 
-<a id="fixed-inputs-and-owner-checks"></a>
 ### Fixed inputs and owner checks
 
 Build from the fetched `master` commit with MuJoCo 3.16.0 and record the compiler, CMake, CTest, library, source and scene hashes. Run tracked C++ sources through `clang-format --dry-run --Werror`; run CMake configure/build and full CTest, then the focused strict socket/capacity/Stop, scene, engine and benchmark tests. Run the node-contribution fixture and construct a fresh `island/mujoco-sim@0.1.1` bundle in an empty output directory. Save its manifest/archive SHA-256 and verify it through IsOS in a clean home. Keep complete command, output and exit records under ignored `logs/test/<run-id>/`, including failed attempts.
 
 The installed owner replay must select both catalog scenes, prove exact package and scene admission, observe a read-only frame, send one admitted base or arm command through EOS, inject simulator death, and observe the current-run failure and governed Stop/reap. Preserve selected graph revision, run IDs, package receipt, child identity and the cross-owner verifier result. Independent standalone CTest is necessary but does not substitute for this installed replay.
 
-<a id="initial-socket-baseline"></a>
 ### Initial socket baseline
 
 Use a private, owner-only v2 Unix socket and no GUI. For each of `assets/scene.xml` and `assets/scenes/navigation/scene.xml`, launch three fresh simulator processes. Use a direct non-managed benchmark process (never an EOS-owned managed child) with private absolute, distinct `--socket`, `--benchmark-socket`, `--v2-socket`, and `--scene` paths. For example, `build-q03/eos-mujoco-sim --socket /absolute/private/legacy.sock --benchmark-socket /absolute/private/benchmark.sock --v2-socket /absolute/private/v2.sock --scene /absolute/scene.xml --manual-step`. Require a successful private `Reset(seed=42)` and record its response before each process warm-up; keep the engine paused, with no asynchronous stepping, for all measured requests. Use the package EGL-only `SimEngine::RenderCamera` path and 640×480 `cam-0` capture. The socket does not export a resolved renderer identity; enable the opt-in EGL context probe on the child, record its runtime EGL vendor and GL renderer from the child log, and assert the observed JPEG format, byte length and image dimensions on every repetition. After 20 warm-up calls, issue 200 serial `base_observe` requests and 20 serial `camera_capture` requests. Record every monotonic elapsed time, response status and byte count, and the measured wall duration for each operation group. Report successful requests/s or frames/s, midpoint median and nearest-rank p99 in milliseconds for each process and pooled samples; report all failures and timeouts separately. This measures the simulator socket, not IsOS HTTP, EOS Dispatcher or browser latency. No performance target is inferred from the initial measurements.
 
 The harness must fail clearly on unavailable socket, malformed response, timeout, wrong scene and unexpected child exit; focused tests must cover those paths. An independent agent reviews this design before implementation and reviews the harness, evidence and PR before merge into MuJoCo `master`. The Q03 cross-owner summary records final exact pins; Q04 owns publication and tags.
 
-<a id="reproducible-owner-evidence"></a>
 ### Reproducible owner evidence
 
 From the repository root, set `MUJOCO_ROOT=/home/ashex/mujoco-3.16.0-linux-x86_64/mujoco-3.16.0` and run:
@@ -620,26 +578,22 @@ On this x86_64 Linux host, C++ is GCC 13.3.0, MuJoCo is the installed 3.16.0 tre
 
 Throughput uses successful calls divided by summed measured group wall time. Median is the midpoint of sorted successful samples; p99 is nearest rank. Earlier raw attempts in the same log directory differ, likely from local load; no performance target or cross-host claim follows from this baseline. Each repetition records its own values, successful `Reset(seed=42)`, observed JPEG probe dimensions and all sample statuses, bytes and timeout flags. Failed requests record zero accepted payload bytes; summaries count timeouts separately. The opt-in child log records the runtime EGL vendor and GL renderer after context creation; the socket response supplies the observed JPEG dimensions. Log filenames use the benchmark output stem, keeping the two `scene.xml` workloads separate. The prior run overwrote child logs because both scenes shared that basename; its raw samples remain preserved but its child logs are superseded by this run. These numbers cover only the private simulator socket.
 
-<a id="selected-installed-archive-evidence-2026-11-03"></a>
 #### Selected installed archive evidence, 2026-11-03
 
 The selected 0.1.1 bundle records MuJoCo source commit `3bf8a50aa2100b3eb1758ea4795bdcdddb65391e`; this exact source identity must remain in `release.json`. The selected release file SHA-256 is `591cd2ec454b659bbe97645811a6c928081045636e82e52b5b2f2dda3247b445`, and the archive asset SHA-256 is `53f9fa5d9af4b92b74635fd22447a9f08450b89a19725b6d26b6bd5850a5be96`. EOS Q03 selection SHA-256 is `116aef2846750a96275645e4dec3021ad716ce6fb80b05c087a2ce377a74b990`; frozen review main and case build receipts have SHA-256 `977293e097779f636cb70bde9f3d5657bc9351b0b9f67534ca7beb41a97ef915` and `20b2dc444d4f90ca1e4cf4b8a2404893c53cd20de19a090ce02debf0c539ab5d`.
 
 In the sealed clean-home replay, IsOS verified and installed that archive, selected the `pick-place` scene and available camera/base/manipulator devices, and EOS launched the verified MuJoCo executable as its direct child. A real 640×480 camera frame reached EOS, EGIA Vision and browser observations. R06/A03 selected-pin fault trials passed child death, stop/reap and restart checks without replaying uncertain movement; final deployment Stop was confirmed with no managed survivors. The six selected case groups and `Q01_FULL_VERIFIED` are preserved under ignored EOS `logs/test/20261103-q03-selected-final-15/`. The private socket benchmark above remains a separate fixed-workload measurement. This installed replay covers a local simulated hosted Origin. At this final-15 gate, Q04 merged-head review and tag publication had not yet run. Changing the package source HEAD requires rebuilding and reverifying the 0.1.1 bundle.
 
-<a id="final-selected-source-and-merged-head-archive-evidence-2026-11-04"></a>
 #### Final selected-source and merged-head archive evidence, 2026-11-04
 
 The later sealed Q03 `20261103-q03-selected-final-17` archive retained the selected package source `3bf8a50aa2100b3eb1758ea4795bdcdddb65391e`, release file SHA-256 `591cd2ec454b659bbe97645811a6c928081045636e82e52b5b2f2dda3247b445`, and archive SHA-256 `53f9fa5d9af4b92b74635fd22447a9f08450b89a19725b6d26b6bd5850a5be96`. Its frozen selection SHA-256 is `35dd4e5aa4c209bf84935002a4eded756f3eb5a1c147b2fb12bd5d894e46b78a`; the verifier on exact selected EOS source `219f031bae9dbfc9d9f53f62c910b9e235bb2138` returned `Q01_FULL_VERIFIED` for all six groups. The independent EOS audit is in `logs/test/20261104-q03-final17-independent-audit/`: selected-source verification passed, while a later checkout rejected its changed harness digest. The final-15 record above remains historical.
 
 For Q04 `20261103-q04-merged-home-final-5`, the release was rebuilt from merged MuJoCo `master` `04b65882cd11b0aff8ce56473164691dbd662196`. Its `release.json` SHA-256 is `c421039753c24ffc74658d6b1dfe5c9de6a1ed77b64df8fbaee77063da837096`, and the installed archive SHA-256 is `bb2862b01c3ccab8b68570e766a0ad26c8c5783b3c87cf99225eb0edb7a260f4`; the frozen external selection SHA-256 is `7f5cefa5b6521d42d28b88c916679f2b668ba93fd61bbcbbfed4bb8fcc722b87`. IsOS verified and installed that exact bundle in a clean home; EOS launched the simulator as a direct child, produced a real camera frame and governed base result, then confirmed physical Stop before child termination and reap. The selected R06/A03 fault and restart case passed without replaying uncertain motion. The full selected verifier returned `Q01_FULL_VERIFIED`, and independent archive review checked 3,630 sealed files with no P1/P2 findings. Raw receipts, events, child proof and commands are in ignored EOS `logs/test/20261103-q04-merged-home-final-5/`. This is a local simulated hosted-Origin replay, not a published `v0.1.1` package or public HTTPS deployment; release closure and tagging were still open at this gate.
 
-<a id="mujoco-simulator-process-node"></a>
 ## MuJoCo simulator process node
 
 **Historical process type.** The v0.2.0 source candidate contributes `eos.process.mujoco.simulator@v0.2` at `core=eos`, `layer=process`, `group=mujoco`. Its implementation kind is `managed_process`. That `sim-hardware` preset contains the process and one JPEG camera; base and manipulator remain cataloged but unavailable for managed execution until actuator Stop proof. Historical 0.1.x packages retain their existing reader path. Registered `NodeType.description`: “Starts one verified MuJoCo scene as an EOS-owned simulator child and supplies only the graph-declared simulated devices.” The instance description records this deployment’s purpose.
 
-<a id="first-use-behavior"></a>
 ### First-use behavior
 
 1. IsOS verifies the exact package receipt, executable, scene assets, device map and external MuJoCo library. It presents stable scene/device options with descriptions and unavailable reasons; the operator selects IDs rather than paths.
@@ -648,17 +602,14 @@ For Q04 `20261103-q04-merged-home-final-5`, the release was rebuilt from merged 
 4. On failure, retain the unavailable node and reason in status. Open logs at this run's first ready/failure event, then filter by node path and correlation ID.
 5. On shutdown, EOS closes admission and requests the R06 physical stop before terminating and reaping the child. It records an unacknowledged stop as an unknown outcome; the scoped R06 replay confirmed separate base and arm acknowledgments.
 
-<a id="algorithm-and-compatibility"></a>
 ### Algorithm and compatibility
 
 Package selection is exact receipt → digest/path verification → descriptor validation → option resolution → graph validation → child spawn → socket health → adapter activation. A scene change requires a new graph revision and child restart. The socket `2.0.0`, descriptor `2.0.0`, release schema `0.2.0` and `mujoco-v2` adapter name are independent compatibility identities. Unknown future graph or type versions fail with a version diagnostic; old saved graphs are not rewritten until explicit revision-checked migration. See [integration design](architecture.md) for command deduplication and stop ordering.
 
-<a id="historical-eos-mujoco-process-node"></a>
 ## Historical EOS MuJoCo process node
 
 `eos.process.mujoco.simulator@v0.2` belongs to the historical `0.2.0` `sim-hardware` set. It starts one verified MuJoCo scene as an EOS-owned child and provides the private service used by that set's JPEG camera. It is a process lifecycle node, not an agent control or observation port. Current full hardware presets contain device nodes and let IsOS start their selected runtime service implicitly; they do not include this process node.
 
-<a id="placement-and-settings"></a>
 ### Placement and settings
 
 The node is `core:eos`, `layer:process`, `group:mujoco`, `kind:software`, with `process` lifecycle and capability. The set includes this node and `native/front` camera. The process type itself has no input or output ports.
@@ -672,7 +623,6 @@ The node is `core:eos`, `layer:process`, `group:mujoco`, `kind:software`, with `
 
 IsOS verifies the exact package receipt, scene XML digest, selected scene ID, and host MuJoCo library. EOS resolves `bin/eos-mujoco-sim` and the scene path from that verified package, then launches `--managed-strict-socket --v2-socket ${socket} --scene ${resource.scene.path}` with its `mujoco-v2` lifecycle adapter. The operator does not write an executable path or benchmark socket into the node.
 
-<a id="readiness-and-stop"></a>
 ### Readiness and Stop
 
 The child must open its owner-only socket and pass strict health for the graph-declared devices before EOS publishes readiness. A missing scene, wrong library, unhealthy camera render, incompatible protocol, or child exit leaves the node unavailable with a reason; socket existence alone is insufficient. EOS closes command admission before Stop, asks the companion stop lane for whole-robot proof, records an unknown outcome if proof is missing, and reaps the child. A scene change requires a new graph revision and child restart. The simulator cannot expose benchmark reset or score through this managed node. See the [runtime control contract](core/adapter.md) for frames, errors, and deadlines.
@@ -684,8 +634,6 @@ Package mode reuses the ignored `.local/package-build/` CMake tree. The 2026-11-
 
 Run `python3 tests/config_modes.py` to check both configuration boundaries: package selector edits leave `./launch.sh --show-config` unchanged, while development settings and `.env` leave the package build's selected MuJoCo root unchanged. The 2026-11-16 check passed with `python3 tests/build_env.py`; complete output is under ignored `data/test/20261116-config-mode-isolation/checks.log`.
 
-<a id="design-verification"></a>
-
 ### Design verification
 
 From the MuJoCo repository root, `git diff --check` and a relative-link audit of the four changed Markdown files passed, with zero broken links. A full audit of all 58 Markdown files using the sibling IsOS `scripts/check_doc_links.py` found five pre-existing broken anchors outside this change. Logs and the audit command are saved under ignored `data/test/20261115-interaction-node-roles/`.
@@ -694,11 +642,9 @@ From the MuJoCo repository root, `git diff --check` and a relative-link audit of
 
 On 2026-11-13, the `0.2.3` source candidate passed isolated `isos pkg check` with the EOS command acknowledgment fix from IsOS PR #504. That qualification ran `isos pkg check --source <this checkout> --version 0.2.3 --output <empty evidence directory> --graph <RoboCasa full-preset graph pinned to 0.2.3> --graph <native full-preset graph pinned to 0.2.3> --package-config <local package.toml>` with `ISOS_AETHER_BIN_DIR` pointing to the corrected EOS binaries and the normal local EI and MuJoCo host paths set. The 256 × 192 and 512 × 512 configurations each passed static verification, native ABI, owner admission, managed observation/control/logs, and confirmed Stop for both presets. All three RoboCasa camera frames reported the requested dimensions. The exact commands, inputs, `check.json`, owner exchanges, and complete build logs are retained under ignored `data/test/2026-11-13-camera-size/`; the candidate archive SHA-256 is `58e3d9fa8d45345d5fe9a0da5f804d016bc6fbddbcb08fcceeece32d92c0bf6f`. Publication and graph repinning remain separate operator actions.
 
-
 ## R06 implementation review record
 
 R06 design and negative fixture coverage is [frozen here](../tests/fixtures/strict_stop_lane/README.md). The reviewed MuJoCo owner head `212f757` passed 24/24 CTest cases and ten repetitions of the queued accept-deadline regression, plus the 48-case R06 and 31-case R05 fixture checks, before [PR #21](https://github.com/Island-Team/isos-mujoco-sim/pull/21) merged at `c171208`. The scoped IsOS → EOS → MuJoCo replay confirmed dual-part stops and cleanup for pick-place and navigation, and classified lost stop socket and child crash as unknown. [Evidence and reproducible commands](#r06-stop-lane-design-target) record the exact scope. Forced timeout/KILL, GUI unavailability, stale or wrong pipe, and crash recovery remain broader R06 qualification work; this package merge does not publish a `0.1.1` release tag.
-
 
 ## Package qualification evidence — 20 November 2026
 

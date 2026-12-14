@@ -1,10 +1,9 @@
 # 原生模拟器与保留 RPC
 
-[English](../../docs/core/native.md) · [Docs](../README_cn.md)
+[English](../../docs/core/native.md)，[Docs](../README_cn.md)
 
 原生引擎加载包拥有的 MJCF、确定性重置、推进物理、渲染观察并计算仅评测器可见的真值。下方保留 gRPC 路线只用于直接启动；托管服务使用[适配器控制](adapter_cn.md)。
 
-<a id="mujoco-核心设计"></a>
 ## MuJoCo 核心设计
 
 模拟器核心负责场景加载、确定性复位、物理、渲染和私有评测评分。IsOS 校验并配置精确的软件包服务；EOS 管理机器人侧命令准入、健康检查和停止。原生服务与 RoboCasa 服务均通过私有端点向适配器提供数据，评测真实状态不通过这些端点暴露。
@@ -18,8 +17,6 @@
 2026-11-16 执行 `ctest --test-dir build -R '^(core-launch|launcher-lifecycle|strict-socket|strict-socket-navigation)$' --output-on-failure`，4/4 项通过，覆盖直接核心可执行文件、开发启动器和两个受管理原生场景。完整输出保存在忽略目录 `data/test/20261116-core-api-parity/ctest.log`。
 
 共享时钟验证通过六项 CTest 用例，覆盖原生引擎、HTTP、节点适配器、严格套接字、夹爪和 Stop 通道。运行 `ctest --test-dir build -R "^(dev-control|engine-test|strict-socket|strict-gripper|strict-stop-lane|eos-node-plugin-v2)$" --output-on-failure`。运行 `python3 tests/robocasaworker.py` 验证 RoboCasa 工作进程，共通过 16 项。日志位于 `data/test/shared-control/`。
-
-<a id="dev-http-and-websocket"></a>
 
 ## 开发模式的 HTTP 和 WebSocket
 
@@ -47,18 +44,14 @@
 
 `GET /v1/observation/{device}` 返回 `type` 和带类型的 `payload`。当所选场景提供相应设备时，原生设备 ID `base-0`、`arm-0`、`arm-pose`、`gripper-0` 和 `cam-0` 分别提供 `base_state@v0.2`、`joint_state@v0.2`、`pose_state@v0.2`、`gripper_state@v0.2` 和 `image_frame@v0.2`。托管 EOS 机械臂通过 `command` 和 `pose` 端口接收相同的关节和位姿命令，并通过 `end_effector_pose` 发布工具位姿。
 
-
 运行 `ctest --test-dir build -R "^(dev-control|launcher-lifecycle)$" --output-on-failure` 可检查关节运动、绝对和相对位姿逆运动学、拒绝响应、带类型的观测、HTTP/WebSocket 结果一致性，以及仅开发模式的启动和关闭。2026-12-03 的 13 项原生回归测试全部通过，其中包括以上两项检查。输出保存在已忽略的 `data/test/native-dev-control/`。
 
-<a id="历史模拟器-rpc"></a>
 ## 历史模拟器 RPC
 
-<a id="归属调用方与准入"></a>
 ### 归属、调用方与准入
 
 本包实现 [`proto/simulator.proto`](../../proto/simulator.proto) 中的 `eos.simulator.v1.SimulatorService`。EOS HAL 通过 `--socket` 指定的仅所有者可访问的本地 Unix gRPC 套接字调用；代理通过 EOS 的发现和 primitive 使用设备。直接启动可开放该监听器。受管理的 `--managed-strict-socket` 子进程拒绝 `--socket`，改用[帧格式控制接口](adapter_cn.md)。v1 protobuf 标识独立于软件包及套接字版本。
 
-<a id="操作"></a>
 ### 操作
 
 | RPC | 输入 | 输出 | 验证与失败 |
@@ -83,7 +76,6 @@
 
 准确字段、枚举值和 protobuf JSON 名称以 `proto/simulator.proto` 为准。修改时须同步 EOS 所有者文件 `../Island-eos/share/contracts/eos/external/simulator/simulator.proto`。
 
-<a id="示例与生命周期"></a>
 ### 示例与生命周期
 
 ```json

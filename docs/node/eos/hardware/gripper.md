@@ -1,25 +1,30 @@
-<a id="eos-gripper-node"></a>
 # hardware/gripper group
 
-[Interface index](../../README.md) · [Runtime control](../../../core/adapter.md) · [中文](../../../../docs_cn/node/eos/hardware/gripper_cn.md)
+[中文](../../../../docs_cn/node/eos/hardware/gripper_cn.md), [command translation](../../../../src/plugin/node/command.cpp), [observation assembly](../../../../src/plugin/node/observation.cpp)
 
-This reference describes the source `0.2.8` candidate's native gripper interface. Type `eos.hardware.gripper.binary@v0.2`; preset node `gripper` controls device `gripper-0` in service `native`.
+The gripper node opens or closes the gripper and reports measured state. In the `0.2.8` candidate, `eos.hardware.gripper.binary@v0.2` serves both backends. The native `gripper` preset selects `gripper-0`.
 
-<a id="native-interface-walkthrough"></a>
-<a id="ports-and-values"></a>
-## Inputs and outputs
+## Ports
 
-| Direction | Port | Data type | Data class | Contract owner / version |
-| --- | --- | --- | --- | --- |
-| Input | `command` | `gripper_binary_command@v0.2` | `command` | `isos` / `1.0` |
-| Output | `observation` | `gripper_state@v0.2` | `observation` | `eos` / `0.2` |
-| Output | `receipt` | `command_receipt@v0.2` | `event` | — |
+Commands go to the selected device. Measurements and correlated service replies have separate paths.
 
-The receipt port declares the type of the correlated service reply.
+**`command`**. Optional input, `gripper_binary_command@v0.2`, `command`.\
+Opens or closes the gripper.
+
+**`observation`**. Optional output, `gripper_state@v0.2`, `observation`.\
+Publishes device measurements.
+
+**`receipt`**. Output declaration, `command_receipt@v0.2`, `event`.\
+Declares the correlated service reply.
 
 Live ports declare `in_process` transport, `event` delivery and `required:false`. Optional wiring does not make required fields in a submitted message optional.
 
-## Input payload
+## Types
+
+Examples use protobuf text notation for payload fields. The owning contracts define their serialization.
+
+**`command`**\
+`gripper_binary_command@v0.2`, `isos` / `1.0`
 
 | Field | Type / unit | Requirement and meaning |
 | --- | --- | --- |
@@ -29,14 +34,12 @@ Live ports declare `in_process` transport, `event` delivery and `required:false`
 
 All input fields have no defaults; extra fields are rejected. This example is only the `command` payload. EOS supplies runtime identity outside it.
 
-<a id="command-payload-example"></a>
-```json
-{
-  "action": "close"
-}
+```textproto
+action: "close"
 ```
 
-## Output payload
+**`observation`**\
+`gripper_state@v0.2`, `eos` / `0.2`
 
 All fields are required, with no missing-value defaults; arrays correspond by index.
 
@@ -57,34 +60,47 @@ All fields are required, with no missing-value defaults; arrays correspond by in
 | `sequence` | nonnegative integer / — | Source physics-step sequence; repeated reads of the same state may retain it. |
 | `frame_id` | string / — | `gripper-0`. |
 
-Output event example: `port` identifies the port; `payload` holds data. These values are not a promised result of the input example.
+Illustrative payload values.
 
-```json
-{
-  "port": "observation",
-  "payload": {
-    "sample": {
-      "source_time_ns": 100000000,
-      "clock": "simulation",
-      "sequence": 50,
-      "frame_id": "gripper-0"
-    },
-    "channels": [
-      {
-        "name": "opening",
-        "value": 42.0,
-        "unit": "%"
-      }
-    ]
-  }
+```textproto
+sample {
+  source_time_ns: 100000000
+  clock: "simulation"
+  sequence: 50
+  frame_id: "gripper-0"
+}
+channels {
+  name: "opening"
+  value: 42.0
+  unit: "%"
 }
 ```
 
 Despite its name, native `opening` does not mean 100 is fully open. It proves neither grasp success nor calibrated force.
 
-<a id="carrier-settings-and-availability"></a>
-<a id="admission-lifecycle-and-compatibility"></a>
-## Usage limits
+**`receipt`**\
+`command_receipt@v0.2`, —
+
+EOS returns the correlated service reply through the Dispatcher. The declaration uses transport `none` and delivery `declaration`.
+
+## Limits and safety
+
+EOS admits device commands. Stop requires whole-robot proof, and missing or partial proof leaves the outcome unknown.
+
+**`command`**\
+Malformed or out-of-range input and unavailable services prevent successful execution.
+
+**`observation`**\
+The native preset caps admission at 50 Hz and 65,536 bytes.
+
+**`receipt`**\
+The host receives the command result. Stop uses a separate lifecycle proof.
+
+The actuator ports use Dispatcher services. The receipt reports the command outcome. Use observations to verify measured state and the separate Stop result to verify stopping. A matched service rejection preserves the service error. Payload rejection before delivery or transport failure produces no successful adapter acknowledgment.
+
+The RoboCasa worker retains up to 4,096 distinct command identities per generation. The native service has a 65,536-entry movement ledger per generation and a separate Stop ledger. At capacity, the service rejects new identities before execution. Identical retries can still return their retained result.
+
+### Settings and availability
 
 Both presets declare `movement.modes: ["binary"]` with an empty `movement.limits` object. The action accepts `open` and `close`. The preset uses `health_timing.poll_interval_ms=100` and `stale_after_ms=500`.
 
@@ -92,11 +108,10 @@ There are no extra user settings. The adapter requires `service_instance:"native
 
 Exact packages through `0.2.7` retain old fields, metadata and `state` outputs; `0.2.8` graphs must select `observation` explicitly. This page does not imply candidate publication.
 
-## RoboCasa differences
+### RoboCasa differences
 
-The same type's preset node `hand` uses `robocasa/gripper/right-gripper` in service `robocasa`, with the same ports and `action` format. Observation channels are `left_finger` and `right_finger`, measuring slide-joint positions in metres with the worker's measurement clock (currently `simulation`). They are not native gripper percentages.
-
+The same type's preset node `hand` uses `robocasa/gripper/right-gripper` in service `robocasa`, with the same ports and `action` format. The worker reports actual controller joint names and positions, in metres for slide joints or radians for hinges. The adapter accepts 1–32 distinct finite channels with names up to 64 bytes. Samples use the worker measurement clock, currently `simulation`. Position is joint-local. `sample.frame_id` follows the hardware profile, using `joint_local` in discovery and the device ID in the preset. Legacy worker replies can use the fallback names `left_finger` and `right_finger`.
 
 ## References
 
-[Group declaration](../../../../tools/node/eos/hardware/gripper.py) · [Command translation](../../../../src/plugin/node/command.cpp) · [Observation assembly](../../../../src/plugin/node/observation.cpp) · [Service behavior and Stop](../../../core/adapter.md)
+See the [group declaration](../../../../tools/node/eos/hardware/gripper.py).

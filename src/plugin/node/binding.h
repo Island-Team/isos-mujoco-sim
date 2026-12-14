@@ -2,6 +2,7 @@
 
 #include <google/protobuf/struct.pb.h>
 
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -19,6 +20,7 @@ enum class DeviceKind { Camera, Base, Manipulator, Gripper, Torso, Unknown };
 struct isos_node_handle {
   void* host_context = nullptr;
   int32_t (*emit)(void*, const std::uint8_t*, std::size_t) = nullptr;
+  void (*log)(void*, std::uint32_t, const std::uint8_t*, std::size_t) = nullptr;
   std::mutex mutex;
   std::string socket;
   std::string device;
@@ -36,6 +38,8 @@ struct isos_node_handle {
   bool stopped = false;
   std::uint64_t request = 0;
   std::uint64_t frame_sequence = 0;
+  std::chrono::steady_clock::time_point next_jpeg_warning =
+      std::chrono::steady_clock::time_point::min();
 };
 
 namespace mujoco::node {
