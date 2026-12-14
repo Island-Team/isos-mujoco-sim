@@ -189,7 +189,7 @@ RoboCasa 提供三个 RGB 视角：`robot0_agentview_left`、`robot0_agentview_r
 <a id="当前-028-硬件候选"></a>
 ## 当前 0.2.8 硬件候选
 
-当前源码为未发布 `0.2.8` 候选，采用发行清单模式 `0.2.4`、保存图格式 `0.2.1`、`isos_node_v2`、七种硬件类型和两个由 IsOS 监督的服务。精确声明与发布条件见[软件包](package_cn.md)。
+当前源码为未发布 `0.2.8` 候选，采用发行清单模式 `0.2.4`、保存图格式 `0.2.2`、`isos_node_v2`、七种硬件类型和两个由 IsOS 监督的服务。精确声明与发布条件见[软件包](package_cn.md)。
 
 <a id="managed-deployment"></a>
 ## IsOS 部署

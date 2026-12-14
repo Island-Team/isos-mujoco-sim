@@ -189,7 +189,7 @@ With the checked-in preset, the first command displays 1920×1080 observations i
 <a id="current-028-hardware-candidate"></a>
 ## Current 0.2.8 hardware candidate
 
-The current source is unpublished candidate `0.2.8`, using release manifest schema `0.2.4`, saved graph format `0.2.1`, `isos_node_v2`, seven hardware types, and two IsOS-supervised services. Exact declarations and publication gates are in [package](package.md).
+The current source is unpublished candidate `0.2.8`, using release manifest schema `0.2.4`, saved graph format `0.2.2`, `isos_node_v2`, seven hardware types, and two IsOS-supervised services. Exact declarations and publication gates are in [package](package.md).
 
 <a id="managed-deployment"></a>
 ## IsOS deployment

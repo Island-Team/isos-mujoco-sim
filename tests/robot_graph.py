@@ -39,8 +39,11 @@ class SavedGraphTests(unittest.TestCase):
         before = deepcopy(fragment)
         graph = self.saved(fragment)
         self.assertEqual(fragment, before)
-        self.assertEqual(set(graph), {"version", "robots", "eos_instances", "requirements", "nodes"})
-        self.assertEqual(graph["eos_instances"], {"secondary": {"robot_id": "test-robot"}})
+        self.assertEqual(set(graph), {"version", "robot", "eos_instances", "requirements", "nodes"})
+        self.assertEqual(graph["version"], "0.2.2")
+        self.assertEqual(graph["robot"]["id"], "test-robot")
+        self.assertEqual(graph["robot"]["name"], "TestRobot")
+        self.assertEqual(graph["eos_instances"], {"secondary": {}})
         self.assertEqual(graph["requirements"]["packages"],
                          {fragment["package"]["id"]: fragment["package"]["version"]})
         for path, node in graph["nodes"].items():
@@ -49,7 +52,7 @@ class SavedGraphTests(unittest.TestCase):
             if "adapter" in node:
                 self.assertEqual(node["package"], fragment["package"])
                 self.assertEqual(node["adapter"]["package"], fragment["package"])
-        registry = graph["robots"]["test-robot"]["hardware"]
+        registry = graph["robot"]["hardware"]
         self.assertEqual(registry["gripper-0"]["device_id"], "robocasa/gripper/hand")
         self.assertEqual(registry["camera-0"]["eos_instance"], "secondary")
         self.assertEqual(fragment["capabilities"]["controls"][0]["prerequisites"], ["gripper_0"])
