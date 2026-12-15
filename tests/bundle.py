@@ -67,6 +67,12 @@ def main() -> None:
             assert executable.is_file() and os.access(executable, os.X_OK)
         descriptor = json.loads((relocated / "config/package-config.json").read_text())
         assert os.access(relocated / descriptor["setup"]["entrypoint"], os.X_OK)
+        checker = relocated / descriptor["check"]["entrypoint"]
+        assert descriptor["schema_version"] == "0.2.0"
+        assert os.access(checker, os.X_OK)
+        assert descriptor["check"]["sha256"] == sha256(checker)
+        subprocess.run([sys.executable, str(ROOT / "tests/checker.py"), str(checker)],
+                       check=True, timeout=30)
         for helper in ("robocasasource.py", "robocasaassets.py", "robocasa_worker.py"):
             assert (relocated / "bin" / helper).is_file()
         assert (relocated / "robocasa_core/hardware.py").is_file()

@@ -2,19 +2,19 @@
 
 [English](../../../../docs/node/eos/hardware/camera.md)，[画面输出实现](../../../../src/plugin/node/observation.cpp)
 
-相机节点发布所选仿真相机的 JPEG 画面，并支持旁观视角控制。在 `0.2.8` 候选中，`eos.hardware.camera.device@v0.2` 同时用于原生和 RoboCasa 相机。原生预设 `front` 选择 `cam-0`。
+采集节点 `eos.hardware.camera.device@v0.2` 发布画面，独立控制节点 `eos.hardware.camera.control@v0.2` 接收旁观视角意图。原生预设选择 `cam-0`，RoboCasa 仅允许控制自由相机。
 
 ## 端口
 
 画面输出可独立于控制连接。
 
-**`control`**。可选输入，`camera_control@v0.1`，`event`。\
+**`control`**。控制节点的可选 Unix 套接字输入，`camera_control@v0.1`，`event`。\
 获取、更新或释放旁观视角会话。
 
-**`frame`**。可选输出，`image_frame@v0.2`，`image`。\
+**`frame`**。采集节点的可选进程内输出，`image_frame@v0.2`，`image`。\
 发布图像数据及样本元数据。
 
-两端口均为 `in_process` 传输、`event` 交付，声明 `required:false`。`control` 可不连接；不控制视角时仍能输出画面。`control` 仅改变旁观视角，不控制机器人。
+采集和控制可独立运行。组合使用时，两节点须选择同一已验证服务和设备。控制更新仅改变旁观视角并清除私有画面缓存，不触发渲染。
 
 ## 类型
 
@@ -83,7 +83,7 @@ Stop 使相机回调静止；整机运动须另行取得 Stop 证明。
 原生 `cam-0` 和 RoboCasa 自由旁观相机接受控制。EOS 相机所有者一次只准入一个会话，并检查序号与 Stop。视角更新不改变物理状态。
 
 **`frame`**\
-RoboCasa 画面超过序列化载荷上限时，适配器对同一 RGB8 样本逐步降低 JPEG 质量并重新编码，分辨率和样本元数据保持一致。成功发布降质画面后，适配器在软件包日志中写入 `jpeg_quality_reduced` 警告，记录画面序号、请求质量和实际质量。每个相机实例每 30 秒最多记录一次。最低质量仍超限、输入画面无效或渲染不可用时，观测失败。原生 JPEG 超限时观测失败。
+在 JPEG 模式下，RoboCasa 画面超过序列化载荷上限时，适配器对同一 RGB8 样本逐步降低 JPEG 质量并重新编码，分辨率和样本元数据保持一致。成功发布降质画面后，适配器在软件包日志中写入 `jpeg_quality_reduced` 警告，记录画面序号、请求质量和实际质量。每个相机实例每 30 秒最多记录一次。最低质量仍超限、输入画面无效或渲染不可用时，观测失败。原生 JPEG 超限时观测失败。
 
 相机所有者通过控制通道返回关联的视角结果。`frame` 独立发布画面，不能用来确认视角命令。
 
@@ -93,6 +93,7 @@ RoboCasa 画面超过序列化载荷上限时，适配器对同一 RGB8 样本�
 | --- | --- | --- | --- |
 | `camera_width` | 整数／px | 1280 | 64–2048；保存的服务输入中必须显式提供。 |
 | `camera_height` | 整数／px | 720 | 64–2048；保存的服务输入中必须显式提供。 |
+| `frame_encoding` | 字符串／— | JPEG（`jpeg`） | RoboCasa 支持 `jpeg` 或 `rgb8`。原生相机要求 `jpeg`。 |
 | `jpeg_quality` | 整数／— | 80 | 1–100；可选，缺失时使用默认值。 |
 | `capture_frequency_hz` | 整数／Hz | 30 | 1–60；可选，缺失时使用默认值；原生观测准入仍受 profile 的 30 Hz 上限约束。 |
 
@@ -104,7 +105,7 @@ RoboCasa 画面超过序列化载荷上限时，适配器对同一 RGB8 样本�
 
 ### RoboCasa 差异
 
-同一节点类型的预设设备如下，当前适配器均输出 JPEG，`sample.clock` 为 `simulation`。相机使用上述设置；原始 RGB8 到 JPEG 的内部转换不改变节点 payload。
+同一节点类型的预设设备如下。适配器使用所选编码，`sample.clock` 为 `simulation`。RGB8 模式按图像契约发布原始紧凑 RGB 字节，载荷超限时拒绝观测。JPEG 质量仅用于 JPEG 模式。
 
 | 预设引用名 | 设备 ID | 用途 |
 | --- | --- | --- |

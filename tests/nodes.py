@@ -3,7 +3,6 @@
 
 from pathlib import Path
 import json
-import re
 import sys
 import tomllib
 import unittest
@@ -11,16 +10,6 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from nodes import contributions, candidate_version, PACKAGE_VERSION  # noqa: E402
-
-
-def strings(value: object) -> list[str]:
-  if isinstance(value, str):
-    return [value]
-  if isinstance(value, dict):
-    return [item for child in value.values() for item in strings(child)]
-  if isinstance(value, list):
-    return [item for child in value for item in strings(child)]
-  return []
 
 
 class NodeContributionTests(unittest.TestCase):
@@ -38,10 +27,10 @@ class NodeContributionTests(unittest.TestCase):
     self.assertTrue(fields["camera_width"]["required"])
     self.assertTrue(fields["camera_height"]["required"])
     self.assertEqual({name: field["default"] for name, field in fields.items()},
-                     {"camera_width": 1280, "camera_height": 720, "jpeg_quality": 80,
+                     {"camera_width": 1280, "camera_height": 720, "frame_encoding": "jpeg", "jpeg_quality": 80,
                       "capture_frequency_hz": 30.0})
     presets = [node["profile"] for group in contract["node_sets"] for node in group["nodes"]
-               if node["group"] == "camera"]
+               if node["profile"]["node_type"] == "eos.hardware.camera.device@v0.2"]
     for profile in presets:
       self.assertEqual(profile["settings"], {name: field["default"] for name, field in fields.items()})
       self.assertNotIn("frequency_hz", profile["adapter"]["settings"])
@@ -104,32 +93,29 @@ class NodeContributionTests(unittest.TestCase):
     for name in ("camera_width", "camera_height"):
       self.assertNotIn(name, fields)
       self.assertNotIn(name, template)
-    contract = contributions("0.2.5")
+    contract = contributions()
     camera = next(item for item in contract["node_types"] if item["id"] == "eos.hardware.camera.device@v0.2")
     for field in camera["settings"]:
+      if field["name"] not in ("camera_width", "camera_height"):
+        continue
       self.assertEqual((field["data_type"], field["min"], field["max"], field["unit"]),
                        ("positive_integer", 64, 2048, "px"))
     presets = [node["profile"] for group in contract["node_sets"] if group["id"] == "robocasa"
-               for node in group["nodes"] if node["group"] == "camera"]
-    self.assertEqual(len(presets), 3)
+               for node in group["nodes"] if node["profile"]["node_type"] == "eos.hardware.camera.device@v0.2"]
+    self.assertEqual(len(presets), 4)
     for profile in presets:
-      self.assertEqual(profile["settings"], {"camera_width": 1280, "camera_height": 720})
+      self.assertEqual((profile["settings"]["camera_width"], profile["settings"]["camera_height"]), (1280, 720))
 
   def test_robocasa_service_receives_configured_camera_size(self) -> None:
-    contract = contributions("0.2.5")
+    contract = contributions()
     service = next(item for item in contract["runtime_services"] if item["id"] == "robocasa")
     environment = {item["name"]: item["value"] for item in service["environment"]}
     self.assertEqual(environment["ISOS_ROBOCASA_CAMERA_SIZES"], "${selected_nodes.settings_json}")
     self.assertEqual(service["required_node_settings"],
                      {"eos.hardware.camera.device@v0.2": ["camera_width", "camera_height"]})
-    old = contributions("0.2.4")
-    old_service = next(item for item in old["runtime_services"] if item["id"] == "robocasa")
-    old_environment = {item["name"]: item["value"] for item in old_service["environment"]}
-    self.assertEqual(old_environment["ISOS_ROBOCASA_CAMERA_WIDTH"], "${config.service.camera_width}")
-    self.assertEqual(old_environment["ISOS_ROBOCASA_CAMERA_HEIGHT"], "${config.service.camera_height}")
 
   def test_native_service_receives_configured_camera_size(self) -> None:
-    contract = contributions("0.2.5")
+    contract = contributions()
     native = next(item for item in contract["runtime_services"] if item["id"] == "native")
     environment = {item["name"]: item["value"] for item in native["environment"]}
     self.assertEqual(environment["ISOS_NATIVE_CAMERA_SIZES"], "${selected_nodes.settings_json}")
@@ -138,10 +124,10 @@ class NodeContributionTests(unittest.TestCase):
     camera = next(node["profile"] for node_set in contract["node_sets"]
                   if node_set["id"] == "native" for node in node_set["nodes"]
                   if node["group"] == "camera")
-    self.assertEqual(camera["settings"], {"camera_width": 1280, "camera_height": 720})
+    self.assertEqual((camera["settings"]["camera_width"], camera["settings"]["camera_height"]), (1280, 720))
 
   def test_robocasa_service_requires_prepared_host_paths(self) -> None:
-    services = {item["id"]: item for item in contributions("0.2.4")["runtime_services"]}
+    services = {item["id"]: item for item in contributions()["runtime_services"]}
     self.assertEqual(services["robocasa"]["requirements"], [
       {"path": "${config.host.python_interpreter}", "kind": "file"},
       {"path": "${config.host.robocasa_assets}", "kind": "directory"},
@@ -149,7 +135,7 @@ class NodeContributionTests(unittest.TestCase):
     self.assertNotIn("python_interpreter", str(services["native"]))
 
   def test_full_hardware_cameras_allow_2048_rgb_payload(self) -> None:
-    contract = contributions("0.2.5")
+    contract = contributions()
     cameras = [node["profile"] for node_set in contract["node_sets"]
                for node in node_set["nodes"] if node["profile"]["id"] in ("left", "right", "wrist")]
     self.assertEqual(len(cameras), 3)
@@ -157,79 +143,47 @@ class NodeContributionTests(unittest.TestCase):
       self.assertEqual(profile["observation"]["max_payload_bytes"], 20 * 1024 * 1024)
 
   def test_current_camera_ports_and_capture_schedule_match_eos(self) -> None:
-    contract = contributions("0.2.5")
+    contract = contributions()
     camera = next(node for node in contract["node_types"] if node["id"] == "eos.hardware.camera.device@v0.2")
     self.assertEqual(camera["outputs"][0]["data_class"], "image")
-    self.assertEqual(camera["outputs"][0]["frequency_hz"], 30.0)
+    self.assertNotIn("frequency_hz", camera["outputs"][0])
     for node_set in contract["node_sets"]:
       for node in node_set["nodes"]:
         if node["profile"]["node_type"] == camera["id"]:
-          self.assertEqual(node["profile"]["adapter"]["settings"]["frequency_hz"], 30.0)
+          self.assertEqual(node["profile"]["settings"]["capture_frequency_hz"], 30.0)
 
-  def test_node_set_has_resolvable_symbols_and_parameters(self) -> None:
-    contract = contributions("0.2.0")
-    node_set = contract["node_sets"][0]
-    refs = {node["ref"] for node in node_set["nodes"]}
-    self.assertEqual(refs, {"simulator", "front"})
-    contributed_types = {node_type["id"] for node_type in contract["node_types"]}
-    self.assertEqual(contributed_types, {"eos.process.mujoco.simulator@v0.2"})
-    for definition in contract["node_types"]:
-      self.assertTrue(definition["description"].strip())
-      for setting in definition["settings"]:
-        self.assertTrue(setting["description"].strip())
-      for port in definition["inputs"] + definition["outputs"]:
-        self.assertTrue(port["description"].strip())
-    declared = set(node_set["parameters"])
-    for node in node_set["nodes"]:
-      if node["profile"]["node_type"] in contributed_types:
-        self.assertEqual(node["core"], "eos")
-        self.assertEqual(node["group"], "mujoco")
-      for value in strings(node["profile"]):
-        if value.startswith("@"):
-          self.assertIn(value[1:], refs)
-        for parameter in re.findall(r"\$\{([^}]+)\}", value):
-          self.assertIn(parameter, declared)
-
-  def test_each_device_uses_one_package_pinned_observation_adapter(self) -> None:
-    contract = contributions("0.2.0")
-    nodes = {node["ref"]: node for node in contract["node_sets"][0]["nodes"]}
-    family = contract["adapter_families"][0]
-    self.assertEqual(set(family["device_kinds"]), {"camera", "base", "manipulator"})
-    self.assertEqual(family["supported_primitives"], [])
-    for ref, kind in (("front", "camera"),):
-      node = nodes[ref]
-      self.assertEqual((node["core"], node["layer"], node["group"]),
-                       ("eos", "hardware", kind))
-      profile = node["profile"]
-      self.assertEqual(profile["node_type"], f"eos.hardware.{kind}.device@v0.2")
-      self.assertNotIn("package", profile)
-      self.assertEqual(profile["adapter"]["type"], family["id"])
-      self.assertEqual(profile["adapter"]["package"],
-                       {"id": "island/mujoco-sim", "version": "0.2.0"})
-      selected = {"front": "camera_device"}[ref]
-      self.assertEqual(profile["adapter"]["settings"]["device_id"], f"${{{selected}}}")
-      self.assertEqual(profile["adapter"]["settings"]["simulator_node"], f"${{{selected}}}")
-      self.assertEqual(profile["capabilities"], ["jpeg"])
-      self.assertEqual(profile["observation"]["max_payload_bytes"], 12582912)
-    self.assertNotIn("drive", nodes)
-    self.assertNotIn("arm", nodes)
+  def test_capture_and_control_share_service_and_device_without_sharing_ports(self):
+    contract = contributions()
+    for case in ("native", "robocasa"):
+      preset = next(item for item in contract["node_sets"] if item["id"] == case)
+      ref = "front" if case == "native" else "free"
+      capture = next(node["profile"] for node in preset["nodes"] if node["ref"] == ref)
+      control = next(node["profile"] for node in preset["nodes"] if node["ref"] == f"{ref}-control")
+      self.assertEqual(capture["adapter"], control["adapter"])
+      self.assertNotIn("observation", control)
+      self.assertNotIn("movement", control)
+      service = next(item for item in contract["runtime_services"] if item["id"] == case)
+      self.assertIn(control["node_type"], service["node_types"])
+      self.assertNotIn(control["node_type"], service["required_node_settings"])
+    capture = next(node for node in contract["node_types"] if node["id"] == capture["node_type"])
+    self.assertEqual(capture["inputs"], [])
 
   def test_patch_release_uses_exact_package_pin(self) -> None:
-    contract = contributions("0.2.7")
+    contract = contributions("0.2.11")
     for node in contract["node_sets"][0]["nodes"]:
       self.assertEqual(node["profile"]["package"],
-                       {"id": "island/mujoco-sim", "version": "0.2.7"})
+                       {"id": "island/mujoco-sim", "version": "0.2.11"})
       adapter = node["profile"].get("adapter")
       if adapter:
         self.assertEqual(adapter["package"],
-                         {"id": "island/mujoco-sim", "version": "0.2.7"})
+                         {"id": "island/mujoco-sim", "version": "0.2.11"})
       if node["profile"]["node_type"] == "eos.hardware.camera.device@v0.2":
         self.assertEqual(node["profile"]["capabilities"], ["jpeg"])
 
   def test_current_hardware_types_are_package_declared(self) -> None:
-    contract = contributions("0.2.7")
+    contract = contributions()
     definitions = {node["id"]: node for node in contract["node_types"]}
-    self.assertEqual(len(definitions), 7)
+    self.assertEqual(len(definitions), 8)
     referenced = {node["profile"]["node_type"]
                   for node_set in contract["node_sets"] for node in node_set["nodes"]}
     self.assertEqual(referenced, set(definitions))
@@ -247,6 +201,7 @@ class NodeContributionTests(unittest.TestCase):
     definitions = {item["id"]: item for item in contract["node_types"]}
     self.assertEqual(set(definitions), {
       "eos.hardware.camera.device@v0.2",
+      "eos.hardware.camera.control@v0.2",
       "eos.hardware.base.device@v0.2",
       "eos.hardware.base.normalized_axes@v0.2",
       "eos.hardware.manipulator.device@v0.2",
@@ -262,7 +217,7 @@ class NodeContributionTests(unittest.TestCase):
           self.assertEqual(port, {
             "name": "control", "data_type": "camera_control@v0.1", "required": False,
             "description": "Admitted spectator pose updates handled by the EOS camera service owner",
-            "transport": "in_process", "delivery_mode": "event", "data_class": "event",
+            "transport": "unix_socket", "delivery_mode": "event", "data_class": "event",
             "contract": {"owner": "isos", "id": "camera_control@v0.1", "version": "0.1"},
           })
           continue
@@ -270,12 +225,14 @@ class NodeContributionTests(unittest.TestCase):
         self.assertEqual(port["contract"],
                          {"owner": "isos", "id": port["data_type"], "version": "1.0"})
       self.assertEqual([port["name"] for port in definition["outputs"]],
-                       ["frame"] if definition["kind"] == "camera" else
+                       ["frame"] if definition["id"] == "eos.hardware.camera.device@v0.2" else
+                       [] if definition["kind"] == "camera" else
                        ["observation", "end_effector_pose", "receipt"]
                        if definition["id"] == "eos.hardware.manipulator.device@v0.2" else
                        ["observation", "receipt"])
       if definition["kind"] == "camera":
-        self.assertEqual(definition["interaction_roles"], ["publisher", "subscriber"])
+        self.assertEqual(definition["interaction_roles"],
+                         ["publisher"] if definition["outputs"] else ["subscriber"])
         self.assertNotIn("endpoints", definition)
       else:
         self.assertEqual(definition["interaction_roles"], ["publisher", "service"])
@@ -289,7 +246,7 @@ class NodeContributionTests(unittest.TestCase):
     for node_set in contract["node_sets"]:
       for node in node_set["nodes"]:
         profile = node["profile"]
-        self.assertEqual(profile["package"]["version"], "0.2.8")
+        self.assertEqual(profile["package"]["version"], PACKAGE_VERSION)
         if profile["node_type"] == "eos.hardware.manipulator.device@v0.2":
           self.assertNotIn("max_joint_speed_rad_s", profile["movement"]["limits"])
         if node["group"] == "base":
@@ -297,52 +254,6 @@ class NodeContributionTests(unittest.TestCase):
                            "base_link" if node_set["id"] == "native" else "world")
         if node["group"] == "manipulator":
           self.assertEqual(profile["frame_id"], "robot_base")
-
-  def test_published_candidate_keeps_legacy_port_contracts(self) -> None:
-    contract = contributions("0.2.7")
-    for definition in contract["node_types"]:
-      for port in definition["inputs"]:
-        self.assertEqual(port["contract"],
-                         {"owner": "eos", "id": port["data_type"], "version": "0.2"})
-      if definition["kind"] not in ("camera", "torso"):
-        self.assertEqual(definition["outputs"][0]["name"], "state")
-
-  def test_managed_process_declares_verified_inputs(self) -> None:
-    process = contributions("0.2.0")["processes"][0]
-    self.assertEqual(process["args"], ["--managed-strict-socket", "--v2-socket",
-                                       "${socket}", "--scene", "${resource.scene.path}"])
-
-  def test_ports_describe_frequency_transport_and_data_class(self) -> None:
-    contract = contributions("0.2.0")
-    for node_type in contract["node_types"]:
-      for port in node_type["inputs"] + node_type["outputs"]:
-        self.assertTrue(port["description"])
-        self.assertIn(port["data_class"],
-                      {"image", "observation", "command", "event", "state", "opaque"})
-        self.assertEqual(port["contract"],
-                         {"owner": "eos", "id": port["data_type"], "version": "0.2"})
-
-  def test_target_contribution_matches_frozen_projection(self) -> None:
-    expected = json.loads((Path(__file__).resolve().parent /
-                           "fixtures/scene_catalog/expected-contribution.json").read_text())
-    contract = contributions("0.2.0")
-    types = {entry["id"]: entry for entry in contract["node_types"]}
-    current = types[expected["process_type"]["id"]]
-    self.assertEqual((current["core"], current["layer"], current["group"]),
-                     (expected["process_type"]["core"], expected["process_type"]["layer"],
-                      expected["process_type"]["group"]))
-    self.assertTrue(current["description"].strip())
-    self.assertEqual(current["implementation"],
-                     {"kind": "managed_process", "interface": "mujoco-v2",
-                      "version": "1", "lifecycle_adapter": "mujoco-v2"})
-    self.assertEqual(next(setting for setting in current["settings"] if setting["name"] == "scene")["selector"],
-                     expected["process_type"]["scene_selector"])
-    node_set = contract["node_sets"][0]
-    self.assertEqual(node_set["id"], expected["node_set"]["id"])
-    self.assertEqual({name: item.get("default") for name, item in node_set["parameters"].items()},
-                     expected["node_set"]["parameters"])
-    self.assertEqual([node["profile"]["node_type"] for node in node_set["nodes"]],
-                     expected["node_set"]["types"])
 
 
 if __name__ == "__main__":

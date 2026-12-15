@@ -10,6 +10,10 @@ Python 硬件 API 控制调用方拥有的一个 Gym 环境。打包工作进程
 
 托管工作进程按 Gym 声明的控制周期使用本地单调时钟调度空闲步进。已接受的命令仅执行一次，并从该步重新计算周期。空闲步使用中性运动输入，保留夹爪与模式输入。调度延迟时不补跑已过去的步。测量仍使用仿真时间。Stop 或步进失败会关闭空闲步进。直接 Python API 支持手动步进。
 
+受管理工作进程复用八个数据套接字线程和两个停止专用线程。套接字线程读取完整帧并发送响应，包括原始图像字节。仿真器及其 OpenGL 上下文运行在同一个归属线程。该线程在处理数据请求或执行下一次空闲步进前优先检查已就绪的停止请求。连接受理后须在 250 毫秒内读完请求。排队操作在两秒后过期，写响应另有两秒时限。请求分派后断开连接时，命令结果仍然未知。
+
+使用 `.local/robocasa-venv/bin/python tests/robocasaworker.py` 验证套接字线程池。测试用未完成的帧占满数据入口，并在另一个未完成的 Stop 请求保持连接时验证空闲步进及 Stop 确认。结果位于 `data/test/robocasa-socket-pool/`。
+
 [托管工作进程源码](../../tools/robocasa_worker.py)负责空闲步进调度。在 IsOS 图中选择 RoboCasa 服务及其设备适配器即可使用该调度。
 
 时钟验证通过 17 项工作进程测试和 12 项本体测试。分别运行 `python3 tests/robocasaworker.py` 和 `PYTHONPATH=. .local/robocasa-venv/bin/python tests/robotbody.py`。日志位于 `data/test/robocasa-clock/`。

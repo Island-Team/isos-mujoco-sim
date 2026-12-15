@@ -153,6 +153,16 @@ int32_t observe_robocasa(isos_node_handle* node) {
     if (binary.size() != static_cast<std::size_t>(width) * height * 3) return -1;
     set(data, "width_px", width);
     set(data, "height_px", height);
+    if (node->rgb_frame) {
+      if (4 * ((binary.size() + 2) / 3) > node->max_output_bytes) return -1;
+      set(data, "encoding", "rgb8");
+      google::protobuf::Base64Escape(
+          google::protobuf::StringPiece(reinterpret_cast<const char*>(binary.data()), binary.size()),
+          (*data->mutable_fields())["data"].mutable_string_value());
+      const auto emitted = emit_output(node, envelope, node->max_output_bytes);
+      if (emitted == 0) ++node->frame_sequence;
+      return emitted;
+    }
     set(data, "encoding", "jpeg");
     for (int quality = node->jpeg_quality; quality >= 1; quality /= 2) {
       const auto jpeg = encode_jpeg(binary, width, height, quality);
@@ -160,10 +170,9 @@ int32_t observe_robocasa(isos_node_handle* node) {
       const auto base64_size = 4 * ((jpeg.size() + 2) / 3);
       if (base64_size > node->max_output_bytes) continue;
 
-      std::string encoded;
       google::protobuf::Base64Escape(
-          std::string(reinterpret_cast<const char*>(jpeg.data()), jpeg.size()), &encoded);
-      set(data, "data", encoded);
+          google::protobuf::StringPiece(reinterpret_cast<const char*>(jpeg.data()), jpeg.size()),
+          (*data->mutable_fields())["data"].mutable_string_value());
       std::string json;
       if (!google::protobuf::util::MessageToJsonString(envelope, &json).ok()) return -1;
       if (json.size() > node->max_output_bytes) continue;
@@ -325,7 +334,7 @@ int32_t observe_native(isos_node_handle* node) {
 int32_t observe_impl(isos_node_handle* node) {
   if (!node) return -1;
   std::lock_guard lock(node->mutex);
-  if (!node->started || node->stopped) return -1;
+  if (!node->started || node->stopped || node->camera_control_only) return -1;
   // Protobuf Struct numbers must preserve the stream counter exactly as JSON integers.
   if (node->kind == DeviceKind::Camera && node->frame_sequence >= 9007199254740991ULL) return -1;
   return node->service_instance == "robocasa" ? observe_robocasa(node) : observe_native(node);

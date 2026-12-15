@@ -105,7 +105,7 @@ mkdir -p -- "$root/.local"
 exec {build_lock}>"$root/.local/package-build.lock"
 flock "$build_lock"
 cmake -S "$root" -B "$cache" -DMUJOCO_ROOT="$MUJOCO_ROOT" -DCMAKE_BUILD_TYPE=Release "${profile_args[@]}"
-cmake --build "$cache" --target eos-mujoco-sim mujoco-eos-node --parallel "${BUILD_JOBS:-4}"
+cmake --build "$cache" --target eos-mujoco-sim mujoco-eos-node mujoco-package-check --parallel "${BUILD_JOBS:-4}"
 python3 "$root/tools/bundle.py" \
   --build-dir "$cache" --mujoco-root "$MUJOCO_ROOT" \
   --output "$scratch/bundle" --version "$version"

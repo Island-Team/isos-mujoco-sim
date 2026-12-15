@@ -2,19 +2,19 @@
 
 [中文](../../../../docs_cn/node/eos/hardware/camera_cn.md), [frame output implementation](../../../../src/plugin/node/observation.cpp)
 
-The camera node publishes JPEG frames from the selected simulation camera and supports spectator view control. In the `0.2.8` candidate, `eos.hardware.camera.device@v0.2` serves both native and RoboCasa cameras. The native `front` preset selects `cam-0`.
+The `eos.hardware.camera.device@v0.2` capture node publishes frames. The separate `eos.hardware.camera.control@v0.2` node accepts spectator pose intent. The native presets select `cam-0`; RoboCasa permits control of the free camera only.
 
 ## Ports
 
-Frames are available with or without a control connection.
+Capture and control can each run alone. To combine them, select the same verified package service and device identity for both nodes.
 
-**`control`**. Optional input, `camera_control@v0.1`, `event`.\
+**`control`**. Optional Unix socket input on the control node, `camera_control@v0.1`, `event`.\
 Acquires, updates, or releases a spectator-view session.
 
-**`frame`**. Optional output, `image_frame@v0.2`, `image`.\
+**`frame`**. Optional in-process output on the capture node, `image_frame@v0.2`, `image`.\
 Publishes image data and sample metadata.
 
-Both ports declare `in_process` transport, `event` delivery and `required:false`. `control` need not be connected to receive frames. It changes only the spectator view, not the robot.
+A control update changes the spectator pose and invalidates any retained private capture. The control callback does not render a frame or move the robot.
 
 ## Types
 
@@ -83,7 +83,7 @@ Stop quiesces camera callbacks. Whole-robot motion requires separate Stop proof.
 Native `cam-0` and the RoboCasa free camera accept control. The EOS camera owner admits one session at a time and checks sequence and Stop. View updates leave physics unchanged.
 
 **`frame`**\
-If a RoboCasa frame exceeds the serialized payload budget, the adapter re-encodes the same RGB8 sample at progressively lower JPEG quality. The resolution and sample metadata stay the same. After delivering a reduced-quality frame, the adapter writes a `jpeg_quality_reduced` warning to the package logs with the frame sequence and both JPEG quality values. Warnings are limited to one per camera instance every 30 seconds. Observation fails if the frame still exceeds the budget at minimum quality, the input frame is invalid, or rendering is unavailable. An oversized native JPEG fails observation.
+In JPEG mode, if a RoboCasa frame exceeds the serialized payload budget, the adapter re-encodes the same RGB8 sample at progressively lower JPEG quality. The resolution and sample metadata stay the same. After delivering a reduced-quality frame, the adapter writes a `jpeg_quality_reduced` warning to the package logs with the frame sequence and both JPEG quality values. Warnings are limited to one per camera instance every 30 seconds. Observation fails if the frame still exceeds the budget at minimum quality, the input frame is invalid, or rendering is unavailable. An oversized native JPEG fails observation.
 
 The camera owner returns a correlated pose on the control route. The independent `frame` stream carries images. Use the control result to confirm a view update.
 
@@ -93,6 +93,7 @@ The camera owner returns a correlated pose on the control route. The independent
 | --- | --- | --- | --- |
 | `camera_width` | integer / px | 1280 | 64–2048; must be explicit in the saved service inputs. |
 | `camera_height` | integer / px | 720 | 64–2048; must be explicit in the saved service inputs. |
+| `frame_encoding` | string / — | JPEG (`jpeg`) | RoboCasa accepts `jpeg` or `rgb8`. The native camera requires `jpeg`. |
 | `jpeg_quality` | integer / — | 80 | 1–100; optional, default used when absent. |
 | `capture_frequency_hz` | integer / Hz | 30 | 1–60; optional, default used when absent. Native observation admission remains bounded by its 30 Hz profile. |
 
@@ -104,7 +105,7 @@ Unavailable service/rendering, invalid frame data or oversized output fails obse
 
 ### RoboCasa differences
 
-The same node type has the following preset devices. The current adapter outputs JPEG with `sample.clock:"simulation"` using the settings above. Internal RGB8-to-JPEG conversion does not change the node payload.
+The same node type has the following preset devices. The adapter publishes the configured encoding with `sample.clock:"simulation"`. RGB8 mode publishes the exact packed RGB bytes in the image contract. It fails observation if the frame exceeds its payload budget. JPEG quality applies only in JPEG mode.
 
 | Preset reference | Device ID | View |
 | --- | --- | --- |

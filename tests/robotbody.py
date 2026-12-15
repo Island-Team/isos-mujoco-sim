@@ -82,7 +82,7 @@ class BodyTests(unittest.TestCase):
       body.status(camera)
       self.assertEqual(render.call_count, 2)
 
-  def test_failed_camera_render_preserves_pose_pixels_and_robot_state(self):
+  def test_pose_invalidates_cached_image_without_rendering(self):
     env = Environment({"torso": controller(1)})
     body = BodyHardware(env, {"robocasa/camera/free": (64, 64)})
     image = np.zeros((64, 64, 3), dtype=np.uint8)
@@ -90,12 +90,12 @@ class BodyTests(unittest.TestCase):
     body._faulted = body._done = False
     pose = {"position": [0, 0, 1], "yaw_deg": 0, "pitch_deg": 0}
     body._camera_pose = pose.copy()
-    with patch.object(body, "_render_spectator", side_effect=RuntimeError("render failed")):
-      with self.assertRaisesRegex(RuntimeError, "render failed"):
-        body.camera_control({"node": "robocasa/camera/free", "operation": "pose",
-                             **pose, "yaw_deg": 30})
-    self.assertEqual(body._camera_pose, pose)
-    self.assertIs(body._observation["robocasa/camera/free:free"], image)
+    with patch.object(body, "_render_spectator") as render:
+      body.camera_control({"node": "robocasa/camera/free", "operation": "pose",
+                           **pose, "yaw_deg": 30})
+      render.assert_not_called()
+    self.assertEqual(body._camera_pose, {**pose, "yaw_deg": 30})
+    self.assertNotIn("robocasa/camera/free:free", body._observation)
     with self.assertRaisesRegex(HardwareError, "invalid camera control operation"):
       body.camera_control({"node": "robocasa/camera/free", "operation": "move"})
 
@@ -110,7 +110,19 @@ class BodyTests(unittest.TestCase):
     with patch.object(body, "_render_spectator", return_value=raw):
       body.camera_control({"node": "robocasa/camera/free", "operation": "pose",
                            "position": [0, 0, 1], "yaw_deg": 0, "pitch_deg": 0})
-    np.testing.assert_array_equal(body.status("robocasa/camera/free")["free"], raw[::-1])
+      np.testing.assert_array_equal(body.status("robocasa/camera/free")["free"], raw[::-1])
+
+  def test_free_camera_control_can_run_without_capture(self):
+    body = BodyHardware(Environment({"torso": controller(1)}), {})
+    body._observation = {}
+    body._faulted = body._done = False
+    with patch.object(body, "_render_spectator") as render:
+      result = body.camera_control({"node": "robocasa/camera/free", "operation": "pose",
+                                    "position": [0, 0, 1], "yaw_deg": 34, "pitch_deg": 0})
+      render.assert_not_called()
+    self.assertEqual(result["yaw_deg"], 34)
+    with self.assertRaisesRegex(HardwareError, "unknown status device"):
+      body.status("robocasa/camera/free")
 
   def test_free_camera_restores_every_shared_camera_field_after_success_or_failure(self):
     env = Environment({"torso": controller(1)})
@@ -161,7 +173,7 @@ class BodyTests(unittest.TestCase):
     for profile in graph["nodes"].values():
       if profile["node_type"] == "eos.hardware.camera.device@v0.2":
         self.assertEqual(profile["settings"], {"camera_width": 1280, "camera_height": 720,
-                         "jpeg_quality": 80, "capture_frequency_hz": 30.0})
+                         "jpeg_quality": 80, "capture_frequency_hz": 30.0, "frame_encoding": "jpeg"})
 
   def test_optional_parts_and_real_torso_channels(self):
     env = Environment({"torso": controller(1), "right_gripper": controller(2, 1)})

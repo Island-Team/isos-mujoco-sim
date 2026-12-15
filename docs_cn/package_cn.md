@@ -16,13 +16,13 @@
 
 ### 完整机器人硬件软件包
 
-0.2.8 相机声明还提供可选事件输入 `control: camera_control@v0.1`，使用 IsOS 拥有的 0.1 合约。这要求 EOS owner 支持显式相机控制 ingress 路由及共享数据类型。运行时插件仍负责观测，专用 EOS 相机服务 owner 通过已验证服务端点处理此输入。参见[相机合约](node/eos/hardware/camera_cn.md)。
+采集节点发布 `frame`。独立节点 `eos.hardware.camera.control@v0.2` 接收可选 Unix 套接字输入 `control: camera_control@v0.1`。EOS 相机归属方通过已验证的软件包服务处理该输入。参见[相机合约](node/eos/hardware/camera_cn.md)。
 
 默认源码构建为尚未发布的 `0.2.8` 候选。执行器输入使用当前标准载荷模式和 `{owner:"isos",id:<data_type>,version:"1.0"}` 端口契约。EOS 经选定部件 Dispatcher 原样转发已验证载荷，软件包插件将其转换为原生或 RoboCasa 私有线路字段。非相机观测使用 `observation`，相机输出仍为 `frame`，躯干不伪造输出。截至 `0.2.7` 的版本保留旧声明与适配器转换。标准原生机械臂省略未执行的速度保证。每个软件包预设仍仅包含硬件；组合部件 Dispatcher，并为每个执行器选择一个命令输入。
 
 0.2.8 的发布依赖 IsOS 软件包安装辅助程序描述符支持先完成审查和发布；随后才可对精确软件包做资格检查并发布。
 
-`0.2.8` 源码候选版声明七种 EOS 硬件类型，并提供“原生机器人”和“RoboCasa 机器人”两套设备预设。每个实例以精确软件包版本同时锁定类型所有者和适配器所有者。这些类型位于 EOS 硬件层的 camera、base、manipulator、gripper 和 torso 分组；其他软件包可选择不同的层和分组。预设没有进程节点。IsOS 只启动已选节点引用的软件包服务，并管理子进程及日志，再把私有服务端点交给 EOS。EOS 通过 `isos_node_v2` 加载已验证的 `libmujoco-eos-node.so`，所有执行器命令均由 Dispatcher 准入。
+`0.2.8` 源码候选版声明八种 EOS 硬件类型，并提供“原生机器人”和“RoboCasa 机器人”两套设备预设。每个实例以精确软件包版本同时锁定类型所有者和适配器所有者。这些类型位于 EOS 硬件层的 camera、base、manipulator、gripper 和 torso 分组；其他软件包可选择不同的层和分组。预设没有进程节点。IsOS 只启动已选节点引用的软件包服务，并管理子进程及日志，再把私有服务端点交给 EOS。EOS 通过 `isos_node_v2` 加载已验证的 `libmujoco-eos-node.so`，所有执行器命令均由 Dispatcher 准入。
 
 准确节点类型见[EOS 硬件节点接口](node/README_cn.md)。以下字段遵循当前通用 IsOS 软件包发布及运行服务声明；IsOS 校验归档字节，并在 Apply 和 Run 解析主机配置。
 
@@ -50,13 +50,15 @@
 
 `config/package-config.json` 为通用 IsOS 软件包配置界面声明中英文标签和说明。`services.native.scene` 枚举提供已验证的 `pick-place` 和 `navigation` 场景 ID，默认选择 `pick-place`。`services.robocasa.task` 枚举目前仅提供已通过本地冒烟回放验证的 `CloseFridge`，并默认选择该任务；固定版本的上游任务注册表中还有其他任务，但尚未逐项完成本包选择器的验证。IsOS 根据描述符选项校验所选值。`config/package.toml` 提供 `[package]`、`[host]`、`[services.native]` 和 `[services.robocasa]`。已选原生服务需要本地 MuJoCo 3.3.1 目录；已选 RoboCasa 服务需要本地资源及明确选定的 Python 解释器。这些大型主机资源不随软件包下载。路径属于本地部署配置，不属于图节点设置。每个硬件适配器通过 `service_instance` 选择服务；IsOS 在 Apply 与 Run 时解析它。
 
+**Apply 检查器。** 归档包含静态链接的 `bin/mujoco-package-check`，构建时将其 SHA-256 写入包配置描述。Apply 通过 IsOS 单次检查器协议提交包配置快照与所选服务标识。所选服务的宿主路径必须为绝对路径，RoboCasa 解释器与资产路径必须不同。若错误字段存在，结果包含配置指针。检查器在沙箱中验证提交值，实际宿主文件与服务启动由 IsOS 单独检查。执行 `ctest --test-dir .local/package-build -R '^package-check$' --output-on-failure` 可在不启动服务的情况下验证成功与拒绝。
+
 使用 `./build.sh --output 绝对路径的空目录 --version 0.2.8` 或更高的未使用版本构建候选版。截至 v0.2.6 的已发布标签保持不变。只有两套预设都通过 IsOS `pkg check` 回放，包括拒绝、崩溃、日志和停止场景，候选版才可发布。
 
-在 IsOS 中打开**软件包配置 → RoboCasa 服务 → 渲染后端**，选择由软件包管理的工作进程使用的渲染器。新配置默认为**软件 GLX（X11）**（`glx-software`），要求管理器环境中的 `DISPLAY` 指向可访问的 X11 显示。无显示主机如果具备兼容的 EGL 驱动，可选择 **EGL（无显示）**（`egl`）。已保存的选项优先于默认值。更改渲染后端后，保存配置并重新执行 Check 和 Apply。
+在 IsOS 中打开**软件包配置 → RoboCasa 服务 → 渲染后端**，选择由软件包管理的工作进程使用的渲染器。新配置默认为**软件 GLX（X11）**（`glx-software`），要求管理器环境中的 `DISPLAY` 指向可访问的 X11 显示。主机具备兼容的 GPU 驱动时，可选择 **EGL（无显示）**（`egl`）启用硬件渲染，包括桌面环境。EGL 工作进程会清除继承的软件 GLX 设置。已保存的选项优先于默认值。更改渲染后端后，保存包配置并重新 Apply。
 
 RoboCasa 启动器通过 `ISOS_PACKAGE_PYTHON` 接收 `host.python_interpreter`，用 `-B` 执行包内 worker。软件包包含 Python 源码，不包含冻结的 Python 二进制文件或 RoboCasa 环境。IsOS 在 Apply 和 Run 校验所选解释器和资源路径；启动器还要求解释器可执行。缺少 Python 模块或环境不兼容时，worker 在健康检查就绪前启动失败。只选原生服务时不要求 Python。
 
-构建器从 [EOS 硬件分组声明](../tools/node/eos/hardware/) 组装节点目录，RoboCasa 组图工具使用同一声明选择观测端口和默认命令输入。设备发现提供可用实例与控制器元数据；Apply 仍由 EOS 验证实际节点、端口与 Dispatcher 绑定。
+构建器从 [EOS 硬件分组声明](../tools/node/eos/hardware/) 导出节点描述。IsOS 将验证后的描述导入节点库。RoboCasa 组图工具使用同一声明选择观测端口和默认命令输入。设备发现提供可用实例与控制器元数据；Apply 仍由 EOS 验证实际节点、端口与 Dispatcher 绑定。
 
 ## 已验证场景与设备资源
 

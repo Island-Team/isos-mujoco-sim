@@ -31,6 +31,8 @@ struct isos_node_handle {
   std::string service_instance;
   std::string manifest_digest;
   int jpeg_quality = 80;
+  bool rgb_frame = false;
+  bool camera_control_only = false;
   std::size_t max_output_bytes = 20 * 1024 * 1024;
   bool legacy_contract = false;
   google::protobuf::Struct profile;

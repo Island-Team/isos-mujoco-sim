@@ -177,7 +177,7 @@ RoboCasa 提供三个 RGB 视角：`robot0_agentview_left`、`robot0_agentview_r
 
 ## 当前 0.2.8 硬件候选
 
-当前源码为未发布 `0.2.8` 候选，采用发行清单模式 `0.2.4`、保存图格式 `0.2.2`、`isos_node_v2`、七种硬件类型和两个由 IsOS 监督的服务。精确声明与发布条件见[软件包](package_cn.md)。
+当前源码为未发布 `0.2.8` 候选，采用发行清单模式 `0.2.4`、保存图格式 `0.2.2`、`isos_node_v2`、八种硬件类型和两个由 IsOS 监督的服务。精确声明与发布条件见[软件包](package_cn.md)。
 
 ## IsOS 部署
 
@@ -187,21 +187,24 @@ RoboCasa 提供三个 RGB 视角：`robot0_agentview_left`、`robot0_agentview_r
 export MUJOCO_ROOT=/absolute/path/to/mujoco-3.3.1
 ./build.sh --output /absolute/empty/candidate-directory --version 0.2.8
 isos pkg verify /absolute/empty/candidate-directory/release.json /absolute/empty/candidate-directory/mujoco-sim-v0.2.8-linux-x86_64.tar.gz
-isos pkg install --source /absolute/path/to/isos-mujoco-sim --version 0.2.8 --allow-source-build
+isos pkg install --manifest /absolute/empty/candidate-directory/release.json \
+  --asset /absolute/empty/candidate-directory/mujoco-sim-v0.2.8-linux-x86_64.tar.gz \
+  --allow-unapproved
+isos build
 isos pkg configure island/mujoco-sim@0.2.8 --service native
 # 选择另一服务：
 isos pkg configure island/mujoco-sim@0.2.8 --service robocasa
 ```
 
-归档名以 `release.json` 的实际声明为准。原生服务需要所选 MuJoCo 安装；RoboCasa 需要配置的 Python 解释器与资产。Apply 前检查并保存包配置。交互式 RoboCasa 配置在路径缺失时提供安装选项；拒绝后仍可手工配置。渲染后端选项和显示要求见 [RoboCasa 服务配置](package_cn.md)。
+归档名以 `release.json` 的实际声明为准。 对于未发布的本地归档，先检查安装计划并使用其中的 `--approve-plan` 摘要重新执行安装命令，再运行 `isos build`。原生服务需要所选 MuJoCo 安装；RoboCasa 需要配置的 Python 解释器与资产。Apply 前检查并保存包配置。交互式 RoboCasa 配置在路径缺失时提供安装选项；拒绝后仍可手工配置。渲染后端选项和显示要求见 [RoboCasa 服务配置](package_cn.md)。
 
-**Applier（应用器）与 Launcher（启动器）**。 在 IsOS 选择包的 Native robot 或 RoboCasa robot 节点集。执行器命令输入经过 EOS parts Dispatcher 绑定，并填写相机尺寸。验证图、Apply 修订，再 Run。安装与 Apply 都不启动部署。IsOS 只启动所选服务并将端点传给 EOS；EOS 检查设备健康后才使端口就绪。参见[包声明](package_cn.md)与[节点组](node/README_cn.md)。
+**Applier（应用器）与 Launcher（启动器）**。 在 IsOS 选择包的 Native robot 或 RoboCasa robot 节点集。执行器命令输入经过 EOS parts Dispatcher 绑定，并填写相机尺寸。通过 Apply 保存并验证图修订，再 Run。安装与 Apply 都不启动部署。IsOS 只启动所选服务并将端点传给 EOS；EOS 检查设备健康后才使端口就绪。参见[包声明](package_cn.md)与[节点组](node/README_cn.md)。
 
 排查前先找到当前运行及其第一条就绪或失败事件。IsOS 将服务 stdout/stderr 捕获为 `package_service_output`；使用运行 ID 和服务实例关联 EOS 记录。进程运行或套接字存在不足以证明设备就绪。修复宿主路径、包字节不匹配或渲染不可用后，再重试准入。
 
 通过 IsOS 请求部署 Stop。EOS 先关闭运动准入并检查整机服务证明，IsOS 再终止其服务子进程。证明缺失或回复丢失仍为未知；进程退出不能证明安全停止。不要自动重发结果不确定的已下发命令。修复服务并获得新的准入后再运动。本地 `./kill.sh` 只控制开发启动器，不控制托管部署。
 
-升级时选择并验证新的精确包锁定，检查端口与配置变化，重新 Validate、Apply 后启动新运行。重建同一未发布候选后也须再次 Apply，以绑定新的已验证库摘要。恢复过程中保留未解决的命令与 Stop 结果。[开发指南](development_cn.md)提供发布验收命令；[变更记录](changelog_cn.md)保留历史候选与迁移说明。
+升级时选择并验证新的精确包锁定，检查端口与配置变化，重新 Apply 后启动新运行。重建同一未发布候选后也须再次 Apply，以绑定新的已验证库摘要。恢复过程中保留未解决的命令与 Stop 结果。[开发指南](development_cn.md)提供发布验收命令；[变更记录](changelog_cn.md)保留历史候选与迁移说明。
 
 ## 开发界面和本地日志
 

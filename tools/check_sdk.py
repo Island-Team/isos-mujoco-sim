@@ -29,6 +29,10 @@ def check_declarations(isos_root: Path) -> int:
     expected = (isos_root / "contract/node/isos_node.h").read_bytes()
     if (ROOT / "include/isos_node_v2.h").read_bytes() != expected:
         raise ValueError("vendored hardware ABI differs from selected SDK; review before building")
+    for name in ("isos_package_check.hpp", "isos_node_json.hpp"):
+        reference = isos_root / "crates/eos-node-interface/include" / name
+        if (ROOT / "include" / name).read_bytes() != reference.read_bytes():
+            raise ValueError(f"vendored checker header differs from selected SDK: {name}")
     return len(declarations)
 
 

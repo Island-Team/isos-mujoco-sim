@@ -7,7 +7,8 @@
 namespace mujoco::node {
 namespace {
 DeviceKind kind_for_type(std::string_view type) {
-  if (type == "eos.hardware.camera.device@v0.2") return DeviceKind::Camera;
+  if (type == "eos.hardware.camera.device@v0.2" || type == "eos.hardware.camera.control@v0.2")
+    return DeviceKind::Camera;
   if (type == "eos.hardware.base.device@v0.2" || type == "eos.hardware.base.normalized_axes@v0.2")
     return DeviceKind::Base;
   if (type == "eos.hardware.manipulator.device@v0.2" ||
@@ -21,7 +22,10 @@ DeviceKind kind_for_type(std::string_view type) {
 bool strict_health_impl(isos_node_handle* node) {
   Struct reply;
   std::vector<unsigned char> payload;
-  if (!exchange(node, "health", &reply, &payload) || !payload.empty() ||
+  Struct health;
+  if (node->camera_control_only && node->service_instance != "robocasa")
+    (*health.mutable_fields())["camera_control_only"].set_bool_value(true);
+  if (!exchange(node, "health", &reply, &payload, &health) || !payload.empty() ||
       string_field(reply, "version") != "2.0.0")
     return false;
   auto* accepted = field(reply, "accepted");
@@ -77,9 +81,17 @@ std::unique_ptr<isos_node_handle> bind(const std::uint8_t* config, std::size_t l
   if (node->socket.empty()) node->socket = string_field(document, "service_endpoint");
   node->device = string_field(*settings, "simulator_node");
   if (node->device.empty()) node->device = string_field(*settings, "device_id");
-  node->kind = kind_for_type(string_field(*instance, "node_type"));
+  const auto type = string_field(*instance, "node_type");
+  node->kind = kind_for_type(type);
+  node->camera_control_only = type == "eos.hardware.camera.control@v0.2";
   if (node->kind == DeviceKind::Camera) {
     if (const auto* values = object_field(*instance, "settings")) {
+      if (const auto* encoding = field(*values, "frame_encoding")) {
+        if (encoding->kind_case() != Value::kStringValue ||
+            (encoding->string_value() != "jpeg" && encoding->string_value() != "rgb8"))
+          return nullptr;
+        node->rgb_frame = encoding->string_value() == "rgb8";
+      }
       if (const auto* quality = field(*values, "jpeg_quality")) {
         if (quality->kind_case() != Value::kNumberValue ||
             !std::isfinite(quality->number_value()) || quality->number_value() < 1 ||
@@ -95,7 +107,8 @@ std::unique_ptr<isos_node_handle> bind(const std::uint8_t* config, std::size_t l
   node->generation_id = string_field(document, "generation_id");
   node->service_instance = string_field(*settings, "service_instance");
   node->manifest_digest = string_field(*settings, "robot_manifest_digest");
-  if (node->socket.empty() || node->device.empty() || node->kind == DeviceKind::Unknown)
+  if ((node->rgb_frame && node->service_instance != "robocasa") ||
+      node->socket.empty() || node->device.empty() || node->kind == DeviceKind::Unknown)
     return nullptr;
   return node;
 }

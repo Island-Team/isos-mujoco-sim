@@ -188,37 +188,42 @@ def main() -> None:
             parser.error(str(error))
         libraries = sorted(set(libraries + plugin_libraries))
         shutil.copy2(installed_plugin, bundle / "lib/libmujoco-eos-node.so")
+        checker = Path(temporary) / "bin/mujoco-package-check"
+        if not checker.is_file() or not os.access(checker, os.X_OK):
+            parser.error("CMake installation did not produce bin/mujoco-package-check")
+        shutil.copy2(checker, bundle / "bin/mujoco-package-check")
     shutil.copytree(ROOT / "assets", bundle / "assets", dirs_exist_ok=True)
     shutil.copy2(ROOT / "LICENSE", bundle / "LICENSE")
-    if args.version != "0.2.0":
-        shutil.copytree(
-            ROOT / "robocasa_core", bundle / "robocasa_core",
-            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
-        )
-        shutil.copy2(ROOT / "tools/robocasa_worker.py", bundle / "bin/robocasa_worker.py")
-        wrapper = bundle / "bin/robocasa-worker"
-        wrapper.write_text(
-            "#!/bin/sh\nset -eu\n"
-            ': "${ISOS_PACKAGE_PYTHON:?configured Python interpreter is required}"\n'
-            'if [ ! -f "$ISOS_PACKAGE_PYTHON" ] || [ ! -x "$ISOS_PACKAGE_PYTHON" ]; then\n'
-            '  echo "configured RoboCasa Python interpreter is not executable" >&2\n'
-            '  exit 1\n'
-            'fi\n'
-            'root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)\n'
-            'PYTHONPATH="$root${PYTHONPATH:+:$PYTHONPATH}" '
-            'PYTHONDONTWRITEBYTECODE=1 '
-            'exec "$ISOS_PACKAGE_PYTHON" -B "$root/bin/robocasa_worker.py" "$@"\n'
-        )
-        wrapper.chmod(0o755)
-        shutil.copy2(ROOT / "config/package-config.json", bundle / "config/package-config.json")
-        shutil.copy2(ROOT / "config/package.toml", bundle / "config/package.toml")
-        if tuple(map(int, args.version.split("."))) >= (0, 2, 7):
-            for name in ("robocasasource.py", "robocasaassets.py"):
-                shutil.copy2(ROOT / "tools" / name, bundle / "bin" / name)
-            setup = bundle / "bin/robocasa-package-setup"
-            shutil.copy2(ROOT / "tools/package_robocasa_setup.sh", setup)
-            setup.chmod(0o755)
-    descriptor = descriptor_for_bundle(bundle, include_gripper=args.version != "0.2.0")
+    shutil.copytree(
+        ROOT / "robocasa_core", bundle / "robocasa_core",
+        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+    )
+    shutil.copy2(ROOT / "tools/robocasa_worker.py", bundle / "bin/robocasa_worker.py")
+    wrapper = bundle / "bin/robocasa-worker"
+    wrapper.write_text(
+        "#!/bin/sh\nset -eu\n"
+        ': "${ISOS_PACKAGE_PYTHON:?configured Python interpreter is required}"\n'
+        'if [ ! -f "$ISOS_PACKAGE_PYTHON" ] || [ ! -x "$ISOS_PACKAGE_PYTHON" ]; then\n'
+        '  echo "configured RoboCasa Python interpreter is not executable" >&2\n'
+        '  exit 1\n'
+        'fi\n'
+        'root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)\n'
+        'PYTHONPATH="$root${PYTHONPATH:+:$PYTHONPATH}" '
+        'PYTHONDONTWRITEBYTECODE=1 '
+        'exec "$ISOS_PACKAGE_PYTHON" -B "$root/bin/robocasa_worker.py" "$@"\n'
+    )
+    wrapper.chmod(0o755)
+    config = json.loads((ROOT / "config/package-config.json").read_text())
+    checker = bundle / config["check"]["entrypoint"]
+    config["check"]["sha256"] = hashlib.sha256(checker.read_bytes()).hexdigest()
+    (bundle / "config/package-config.json").write_text(json.dumps(config, indent=2) + "\n")
+    shutil.copy2(ROOT / "config/package.toml", bundle / "config/package.toml")
+    for name in ("robocasasource.py", "robocasaassets.py"):
+        shutil.copy2(ROOT / "tools" / name, bundle / "bin" / name)
+    setup = bundle / "bin/robocasa-package-setup"
+    shutil.copy2(ROOT / "tools/package_robocasa_setup.sh", setup)
+    setup.chmod(0o755)
+    descriptor = descriptor_for_bundle(bundle, include_gripper=True)
     (bundle / "backend-v2.json").write_text(json.dumps(descriptor, indent=2) + "\n")
     resources = {
         "contract": "isos.package-resources@v1",
@@ -271,8 +276,8 @@ def main() -> None:
             "isos_min_inclusive": "0.2.2",
             "isos_max_exclusive": "0.3.0",
             "required_owner_capabilities": [
-                {"owner": "isos", "capability": "package-process-v1" if args.version == "0.2.0" else "package-service-v1"},
-                {"owner": "eos", "capability": "native-plugin-v1" if args.version == "0.2.0" else "native-plugin-v2"},
+                {"owner": "isos", "capability": "package-service-v1"},
+                {"owner": "eos", "capability": "native-plugin-v2"},
             ],
         },
         "node_contributions": node_contributions,
@@ -290,15 +295,14 @@ def main() -> None:
             "tested_ubuntu": [ubuntu_version],
         }],
     }
-    if args.version != "0.2.0":
-        descriptor_path = bundle / "config/package-config.json"
-        template_path = bundle / "config/package.toml"
-        release["package_config"] = {
-            "descriptor": "config/package-config.json",
-            "descriptor_sha256": hashlib.sha256(descriptor_path.read_bytes()).hexdigest(),
-            "template": "config/package.toml",
-            "template_sha256": hashlib.sha256(template_path.read_bytes()).hexdigest(),
-        }
+    descriptor_path = bundle / "config/package-config.json"
+    template_path = bundle / "config/package.toml"
+    release["package_config"] = {
+        "descriptor": "config/package-config.json",
+        "descriptor_sha256": hashlib.sha256(descriptor_path.read_bytes()).hexdigest(),
+        "template": "config/package.toml",
+        "template_sha256": hashlib.sha256(template_path.read_bytes()).hexdigest(),
+    }
     (bundle / "release.json").write_text(json.dumps(release, indent=2) + "\n")
     print(f"Bundle {bundle}\nArchive {archive}\nSHA-256 {digest}")
 

@@ -14,7 +14,7 @@ The package provides a native C++ MuJoCo service and an isolated Python RoboCasa
 | RoboCasa service | Own one Gym environment, serialize bounded hardware commands, return RGB8 camera data and measured robot state, and provide run-bound Stop results. |
 | Trusted evaluator | Control private benchmark episodes and read scores through a separate direct-launch boundary. |
 
-**Deployment roles.** The [Builder](start.md#isos-deployment) packages the service executables, EOS plugin, and release manifest. The **Applier** uses `isos graph check` and `isos graph apply` to bind the verified package, service configuration, and graph revision. The **Launcher** starts selected services with `isos run`, waits for EOS device readiness, and supervises each child through Stop.
+**Deployment roles.** The [Builder](start.md#isos-deployment) packages the service executables, EOS plugin, and release manifest. The **Applier** uses `isos apply` to validate and bind the verified package, service configuration, and graph revision. The **Launcher** starts selected services with `isos run`, waits for EOS device readiness, and supervises each child through Stop.
 
 A graph node selects an exact package, adapter, service instance, and device. IsOS validates that selection and resolves private endpoints; EOS consumes the applied configuration without editing the graph. Commands pass Dispatcher admission, adapter validation, and service validation before physics changes. Replies establish command outcome; node observations follow their own publication path.
 
@@ -22,7 +22,7 @@ Native `cam-0` renders JPEG from the selected native scene. RoboCasa returns RGB
 
 ## Lifecycle and failure
 
-Selection and configuration → Validate → Apply → Run → device health → admitted control → Stop is the managed lifecycle. Apply does not launch services. Missing dependencies, invalid devices, rendering failure, or service exit prevents successful readiness or observation. EOS closes admission and requests Stop proof before IsOS terminates its service children. A timeout, crash, or partial proof remains unknown, even if the process later exits. Rebuilding a candidate or changing configuration requires fresh Apply and Run.
+Selection and configuration → Apply → Run → device health → admitted control → Stop is the managed lifecycle. Apply does not launch services. Missing dependencies, invalid devices, rendering failure, or service exit prevents successful readiness or observation. EOS closes admission and requests Stop proof before IsOS terminates its service children. A timeout, crash, or partial proof remains unknown, even if the process later exits. Rebuilding a candidate or changing configuration requires fresh Apply and Run.
 
 The native strict service uses generation identity, retained command results, and a companion stop lane. The RoboCasa worker serializes Gym steps and latches its run-bound stop result. Their exact differences, bounds, and errors belong to [adapter control](core/adapter.md). Neither transport access nor graph connectivity grants movement authority.
 

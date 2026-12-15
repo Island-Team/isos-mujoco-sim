@@ -10,6 +10,10 @@ The managed worker now constructs the raw RoboCasa environment with `[services.r
 
 The managed worker schedules idle control steps with the local monotonic clock at the declared Gym control period. An accepted command applies once and restarts the interval from that step. Idle steps use neutral motion and retained gripper and mode inputs. Late ticks do not replay elapsed steps. Simulation time remains the source for measurements. Stop or a step failure disables idle stepping. The direct Python API supports manually driven steps.
 
+The managed worker reuses eight data socket threads and two threads reserved for Stop traffic. These threads read complete frames and send replies, including raw image bytes. The simulator and its OpenGL context run on one owner thread, which checks for ready Stop requests before dispatching data requests or taking another idle step. Request ingest has a 250 ms deadline from accept. Queued operations expire after two seconds and reply writes have a separate two-second limit. A disconnect after dispatch leaves the command outcome uncertain.
+
+Verify the socket worker pool with `.local/robocasa-venv/bin/python tests/robocasaworker.py`. The test fills every data ingress slot with a partial frame and verifies idle stepping and confirmed Stop with an earlier partial Stop request still connected. Results are under `data/test/robocasa-socket-pool/`.
+
 The [managed worker source](../../tools/robocasa_worker.py) owns the idle schedule. Select the RoboCasa service and its device adapters in the IsOS graph to use that schedule.
 
 Clock verification passed 17 worker tests with `python3 tests/robocasaworker.py` and 12 body tests with `PYTHONPATH=. .local/robocasa-venv/bin/python tests/robotbody.py`. Logs are under `data/test/robocasa-clock/`.

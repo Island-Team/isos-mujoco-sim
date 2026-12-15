@@ -8,7 +8,7 @@ import socket
 import struct
 import threading
 import time
-from contextlib import closing
+from contextlib import ExitStack, closing
 from pathlib import Path
 import unittest
 from tempfile import TemporaryDirectory
@@ -16,7 +16,7 @@ from types import ModuleType
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from robocasa_worker import configure_managed_renderer, reset_seed, Service, camera_dimension, camera_sizes_from_environment, create_hardware, response, serve  # noqa: E402
+from robocasa_worker import DATA_IO_WORKERS, configure_managed_renderer, reset_seed, Service, camera_dimension, camera_sizes_from_environment, create_hardware, response, serve  # noqa: E402
 
 
 class ResetSeedTests(unittest.TestCase):
@@ -28,6 +28,8 @@ class ResetSeedTests(unittest.TestCase):
             self.assertEqual(os.environ["__GLX_VENDOR_LIBRARY_NAME"], "mesa")
             configure_managed_renderer("egl")
             self.assertEqual(os.environ["MUJOCO_GL"], "egl")
+            self.assertNotIn("LIBGL_ALWAYS_SOFTWARE", os.environ)
+            self.assertNotIn("__GLX_VENDOR_LIBRARY_NAME", os.environ)
         with patch.dict(os.environ, {}, clear=True):
             with self.assertRaisesRegex(ValueError, "DISPLAY"):
                 configure_managed_renderer("glx-software")
@@ -194,13 +196,14 @@ class WorkerTests(unittest.TestCase):
             camera_sizes_from_environment()
         for value in ('[]', '{"robocasa/camera/agentview-left":{"camera_width":63,"camera_height":192}}',
                       '{"robocasa/camera/agentview-left":{"camera_width":true,"camera_height":192}}',
-                      '{"robocasa/camera/agentview-left":{"camera_width":256}}'):
+                      '{"robocasa/camera/agentview-left":{"camera_width":256}}',
+                      '{"robocasa/camera/agentview-left":{"camera_width":256,"camera_height":192,"frame_encoding":"png"}}'):
             with self.subTest(value=value), patch.dict("os.environ", {"ISOS_ROBOCASA_CAMERA_SIZES": value}, clear=True), self.assertRaises(ValueError):
                 camera_sizes_from_environment()
 
     def test_per_camera_handoff_and_resize(self):
         sizes = {"robocasa/camera/agentview-left": {"camera_width": 256, "camera_height": 192,
-                                                     "jpeg_quality": 25, "capture_frequency_hz": 10},
+                                                     "jpeg_quality": 25, "capture_frequency_hz": 10, "frame_encoding": "rgb8"},
                  "robocasa/camera/agentview-right": {"camera_width": 128, "camera_height": 96},
                  "robocasa/camera/eye-in-hand": {"camera_width": 64, "camera_height": 64}}
         with patch.dict("os.environ", {"ISOS_ROBOCASA_CAMERA_SIZES": json.dumps(sizes)}, clear=True):
@@ -335,6 +338,48 @@ class WorkerTests(unittest.TestCase):
                 self.assertLess(time.monotonic() - started, 1)
             stopped.set()
             server.join(2)
+            self.assertFalse(server.is_alive())
+
+    def test_full_partial_ingress_does_not_block_owner_or_stop(self):
+        hardware = FakeHardware()
+        service = Service(hardware)
+        shutdown = threading.Event()
+        with TemporaryDirectory() as root:
+            path = Path(root) / "worker.sock"
+            stop_path = str(path) + ".stop"
+            server = threading.Thread(target=serve, args=(path, service, shutdown),
+                                      kwargs={"realtime": True}, daemon=True)
+            server.start()
+            try:
+                for _ in range(100):
+                    if Path(stop_path).exists() and hardware.steps:
+                        break
+                    time.sleep(0.01)
+                start_steps = hardware.steps
+                with ExitStack() as sockets:
+                    for _ in range(DATA_IO_WORKERS):
+                        slow = sockets.enter_context(socket.socket(socket.AF_UNIX))
+                        slow.connect(str(path))
+                        slow.sendall(b"\x01")
+                    slow_stop = sockets.enter_context(socket.socket(socket.AF_UNIX))
+                    slow_stop.connect(stop_path)
+                    slow_stop.sendall(b"\x01")
+                    stop = sockets.enter_context(socket.socket(socket.AF_UNIX))
+                    time.sleep(0.08)
+                    self.assertGreater(hardware.steps, start_steps)
+                    stop.settimeout(1)
+                    stop.connect(stop_path)
+                    request = json.dumps({"op": "stop", "generation_id": service.generation_id}).encode()
+                    started = time.monotonic()
+                    stop.sendall(struct.pack("<II", len(request), 0) + request)
+                    with stop.makefile("rb") as stream:
+                        metadata_size, payload_size = struct.unpack("<II", stream.read(8))
+                        self.assertEqual(payload_size, 0)
+                        self.assertEqual(json.loads(stream.read(metadata_size))["outcome"], "stopped")
+                    self.assertLess(time.monotonic() - started, 1)
+            finally:
+                shutdown.set()
+                server.join(2)
             self.assertFalse(server.is_alive())
 
     def test_live_clock_advances_without_commands_and_stops(self):
