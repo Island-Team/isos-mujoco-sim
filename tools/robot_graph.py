@@ -24,8 +24,12 @@ def build_graph(manifest: dict, instance: str = "primary", camera_size=(CAMERA_D
     definitions = {node["id"]: node for node in declaration["node_types"]}
     preset = next(preset for preset in declaration["node_sets"] if preset["id"] == "robocasa")
     templates = {}
+    spectator_control = None
     for node in preset["nodes"]:
         group, profile = node["group"], node["profile"]
+        if profile["node_type"] == "eos.hardware.camera.control@v0.2":
+            spectator_control = profile
+            continue
         previous = templates.get(group)
         if previous is not None and previous["node_type"] != profile["node_type"]:
             raise ValueError(f"RoboCasa preset has multiple node types for discovered group {group}")
@@ -112,6 +116,13 @@ def build_graph(manifest: dict, instance: str = "primary", camera_size=(CAMERA_D
                 control["description"] += "; physical output units=" + json.dumps(part["output_units"], separators=(",", ":"))
             controls.append(control)
         nodes[path] = profile
+        if spectator_control and role == "camera" and part["id"] == spectator_control["adapter"]["settings"]["device_id"]:
+            control = deepcopy(spectator_control)
+            control.pop("id", None)
+            control["hardware_id"] = hardware_id
+            control["adapter"]["settings"].pop("device_id")
+            control["adapter"]["settings"]["robot_manifest_digest"] = manifest_digest
+            nodes[prefix + "hardware/camera/free-control"] = control
     nodes[dispatcher] = {"node_type": "eos.dispatcher.parts.control_event@v0.2", "inputs": {},
                          "label": "Discovered robot body Dispatcher", "settings": {"parts": bindings}}
     return {"nodes": nodes, "hardware": hardware, "capabilities": {"controls": controls},

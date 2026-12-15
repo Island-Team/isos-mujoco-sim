@@ -374,7 +374,14 @@ void V2Server::HandleStrict(int fd, bool stop_lane,
       fail("node_mismatch", "stop lane health requires an actuator node");
       return;
     }
-    if (node == "cam-0") {
+    const auto* control_only = Field(request, "camera_control_only");
+    if (control_only && (node != "cam-0" ||
+                         control_only->kind_case() != Value::kBoolValue ||
+                         !control_only->bool_value())) {
+      fail("invalid_request", "camera_control_only requires camera health");
+      return;
+    }
+    if (node == "cam-0" && !control_only) {
       const auto frame = engine_.RenderCamera();
       if (frame.jpeg.empty() || frame.width <= 0 || frame.height <= 0 || frame.width > 4096 ||
           frame.height > 4096 || frame.jpeg.size() > kMaxPayload) {

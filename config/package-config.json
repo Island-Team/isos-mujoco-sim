@@ -1,6 +1,7 @@
 {
   "contract": "isos.package-config@v1",
-  "schema_version": "0.1.0",
+  "schema_version": "0.2.0",
+  "check": {"entrypoint": "bin/mujoco-package-check"},
   "setup": {
     "service": "robocasa",
     "entrypoint": "bin/robocasa-package-setup",

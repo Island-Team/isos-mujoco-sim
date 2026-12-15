@@ -9,11 +9,14 @@ into EOS and the GIL does not cross the native node ABI.
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
+from dataclasses import dataclass
 import json
 import logging
 import math
 import os
 from pathlib import Path
+from queue import Empty, Full, Queue
 import select
 import socket
 import struct
@@ -23,14 +26,24 @@ from typing import Any
 
 
 MAX_REQUEST = 65536
+DATA_IO_WORKERS = 8
+STOP_IO_WORKERS = 2
+INGRESS_TIMEOUT = 0.25
+OWNER_TIMEOUT = 2
+RESPONSE_TIMEOUT = 2
 CAMERA_NODES = frozenset((
     "robocasa/camera/agentview-left", "robocasa/camera/agentview-right",
     "robocasa/camera/eye-in-hand", "robocasa/camera/free"))
 
 
-def read_exact(stream: socket.socket, count: int) -> bytes:
+def read_exact(stream: socket.socket, count: int, deadline: float | None = None) -> bytes:
     result = bytearray()
     while len(result) < count:
+        if deadline is not None:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("request ingest deadline elapsed")
+            stream.settimeout(remaining)
         block = stream.recv(count - len(result))
         if not block:
             raise ConnectionError("short frame")
@@ -42,7 +55,15 @@ def response(stream: socket.socket, payload: dict[str, Any], binary: bytes = b""
     body = json.dumps(payload, separators=(",", ":"), allow_nan=False).encode()
     if len(body) > MAX_REQUEST or len(binary) > 12 * 1024 * 1024:
         raise ValueError("reply exceeds bound")
-    stream.sendall(struct.pack("<II", len(body), len(binary)) + body + binary)
+    deadline = time.monotonic() + RESPONSE_TIMEOUT
+    stream.settimeout(RESPONSE_TIMEOUT)
+    stream.sendall(struct.pack("<II", len(body), len(binary)) + body)
+    if binary:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("reply deadline elapsed")
+        stream.settimeout(remaining)
+        stream.sendall(binary)
 
 
 def camera_dimension(value: str) -> int:
@@ -69,8 +90,10 @@ def camera_sizes_from_environment() -> dict[str, tuple[int, int]]:
         if not device.startswith("robocasa/camera/"):
             continue
         if (not isinstance(settings, dict) or not {"camera_width", "camera_height"} <= set(settings)
-                or set(settings) - {"camera_width", "camera_height", "jpeg_quality", "capture_frequency_hz"}):
+                or set(settings) - {"camera_width", "camera_height", "jpeg_quality", "capture_frequency_hz", "frame_encoding"}):
             raise ValueError("camera node requires width and height")
+        if settings.get("frame_encoding", "jpeg") not in ("jpeg", "rgb8"):
+            raise ValueError("unsupported camera frame encoding")
         width, height = settings["camera_width"], settings["camera_height"]
         if type(width) is not int or type(height) is not int:
             raise ValueError("camera dimensions must be integers")
@@ -89,6 +112,8 @@ def reset_seed(value: str) -> int:
 def configure_managed_renderer(backend: str) -> None:
     """Configure the package-selected renderer before importing MuJoCo."""
     if backend == "egl":
+        os.environ.pop("LIBGL_ALWAYS_SOFTWARE", None)
+        os.environ.pop("__GLX_VENDOR_LIBRARY_NAME", None)
         os.environ["MUJOCO_GL"] = "egl"
     elif backend == "glx-software":
         if not os.environ.get("DISPLAY"):
@@ -162,6 +187,14 @@ class Service:
             except Exception:
                 logging.exception("RoboCasa autonomous control step failed")
 
+    def _supports_camera_control(self, node: object) -> bool:
+        if node != "robocasa/camera/free" or not hasattr(self.hardware, "camera_control"):
+            return False
+        supports = getattr(self.hardware, "supports_camera_control", None)
+        if supports is not None:
+            return supports(node)
+        return self.camera_sizes is None or node in self.camera_sizes
+
     def dispatch(self, request: dict[str, Any]) -> dict[str, Any]:
         op = request.get("op")
         with self.lock:
@@ -170,17 +203,14 @@ class Service:
             if op == "health":
                 return {"version": "2.0.0", "accepted": not self.stopped and not self.faulted,
                         "features": ["strict-socket-v1", "strict-stop-v1"] + (["virtual-camera-control-v1"]
-                                     if request.get("node") == "robocasa/camera/free"
-                                     and (self.camera_sizes is None or request["node"] in self.camera_sizes)
-                                     and hasattr(self.hardware, "camera_control") else []),
+                                     if self._supports_camera_control(request.get("node")) else []),
                         "timestamp_ns": time.monotonic_ns(),
                         "generation_id": self.generation_id, "sequence": self.sequence,
                         "manifest_digest": self.manifest_digest}
             if op == "camera_control":
                 if self.stopped or self.faulted or request.get("generation_id", "") != self.generation_id:
                     raise ValueError("service is not ready or generation is stale")
-                if (request.get("node") != "robocasa/camera/free"
-                        or (self.camera_sizes is not None and request["node"] not in self.camera_sizes)):
+                if not self._supports_camera_control(request.get("node")):
                     raise ValueError("camera is not selected or controllable")
                 session, sequence = request.get("session_id"), request.get("sequence")
                 if (not isinstance(session, str) or not 1 <= len(session.encode()) <= 128
@@ -321,6 +351,74 @@ class Service:
             raise ValueError("unsupported operation")
 
 
+@dataclass
+class OwnerRequest:
+    request: dict[str, Any]
+    expires_at: float
+    reply: Future[dict[str, Any]]
+
+
+def request_error(request: dict[str, Any] | None, error: Exception) -> dict[str, Any]:
+    reply: dict[str, Any] = {"ok": False, "error": type(error).__name__}
+    if request is not None and request.get("op") == "command":
+        reply.update(version="2.0.0", id=request.get("id"), command_id=request.get("command_id"),
+                     accepted=False, status="failed",
+                     error={"code": "invalid_movement", "message": str(error)[:512]})
+    return reply
+
+
+def exchange(
+    connection: socket.socket,
+    stop_lane: bool,
+    accepted_at: float,
+    requests: Queue[OwnerRequest],
+    notifier: socket.socket,
+    closing: threading.Event,
+    slots: threading.BoundedSemaphore,
+) -> None:
+    try:
+        with connection:
+            request = None
+            binary = b""
+            try:
+                deadline = accepted_at + INGRESS_TIMEOUT
+                size, payload_size = struct.unpack("<II", read_exact(connection, 8, deadline))
+                if not 0 < size <= MAX_REQUEST or payload_size:
+                    raise ValueError("invalid frame size")
+                parsed = json.loads(read_exact(connection, size, deadline))
+                if not isinstance(parsed, dict):
+                    raise ValueError("request must be an object")
+                request = parsed
+                if stop_lane and request.get("op") not in ("stop", "health"):
+                    raise ValueError("stop lane accepts only stop or health")
+                pending = OwnerRequest(request, time.monotonic() + OWNER_TIMEOUT, Future())
+                requests.put_nowait(pending)
+                if closing.is_set():
+                    pending.reply.cancel()
+                else:
+                    try:
+                        notifier.send(b"\0")
+                    except BlockingIOError:
+                        pass  # An unread byte already makes the owner runnable.
+                try:
+                    reply = pending.reply.result(timeout=OWNER_TIMEOUT)
+                except TimeoutError:
+                    if not pending.reply.cancel():
+                        # A timed-out callback may already have reached the simulator.
+                        # Close the connection so EOS treats the outcome as unknown.
+                        return
+                    raise
+                binary = reply.pop("_binary", b"")
+            except (ValueError, OSError, CancelledError, Full) as error:
+                reply = request_error(request, error)
+            try:
+                response(connection, reply, binary)
+            except (OSError, ValueError):
+                pass
+    finally:
+        slots.release()
+
+
 def serve(socket_path: Path, service: Service, stop_event: threading.Event | None = None,
           *, realtime: bool = False) -> None:
     period = service.hardware.command_step_ms / 1000 if realtime else None
@@ -342,72 +440,83 @@ def serve(socket_path: Path, service: Service, stop_event: threading.Event | Non
         stop_path.chmod(0o600)
         stop_listener.listen(8)
         print("robocasa_worker_ready", flush=True)
-        try:
-            data_slots = threading.BoundedSemaphore(8)
-            def send_data(connection: socket.socket, result: dict[str, Any], binary: bytes) -> None:
-                try:
-                    with connection:
+
+        wake, notifier = socket.socketpair()
+        data_requests: Queue[OwnerRequest] = Queue(DATA_IO_WORKERS)
+        stop_requests: Queue[OwnerRequest] = Queue(STOP_IO_WORKERS)
+        closing = threading.Event()
+        with wake, notifier, \
+                ThreadPoolExecutor(DATA_IO_WORKERS, thread_name_prefix="robocasa-data") as data_io, \
+                ThreadPoolExecutor(STOP_IO_WORKERS, thread_name_prefix="robocasa-stop") as stop_io:
+            wake.setblocking(False)
+            notifier.setblocking(False)
+            data_slots = threading.BoundedSemaphore(DATA_IO_WORKERS)
+            stop_slots = threading.BoundedSemaphore(STOP_IO_WORKERS)
+            listeners = {
+                listener: (data_io, data_slots, data_requests),
+                stop_listener: (stop_io, stop_slots, stop_requests),
+            }
+            try:
+                while stop_event is None or not stop_event.is_set():
+                    timeout = 0.5 if next_tick is None else min(0.5, max(0, next_tick - time.monotonic()))
+                    if not stop_requests.empty() or not data_requests.empty():
+                        timeout = 0
+                    ready, _, _ = select.select([wake, stop_listener, listener], [], [], timeout)
+                    if stop_event is not None and stop_event.is_set():
+                        break
+                    if wake in ready:
+                        wake.recv(1024)
+                    for chosen in (stop_listener, listener):
+                        if chosen not in ready:
+                            continue
+                        connection, _ = chosen.accept()
+                        executor, slots, requests = listeners[chosen]
+                        if not slots.acquire(blocking=False):
+                            connection.close()
+                            continue
+                        executor.submit(exchange, connection, chosen is stop_listener,
+                                        time.monotonic(), requests, notifier, closing, slots)
+
+                    # Never yield an admitted Stop to a queued data request.
+                    # The simulator and its GL context stay on this thread.
+                    for requests in (stop_requests, data_requests):
                         try:
-                            response(connection, result, binary)
-                        except OSError:
-                            pass
-                finally:
-                    data_slots.release()
-            while stop_event is None or not stop_event.is_set():
-                timeout = 0.5 if next_tick is None else min(0.5, max(0, next_tick - time.monotonic()))
-                ready, _, _ = select.select([listener, stop_listener], [], [], timeout)
-                if stop_event is not None and stop_event.is_set():
-                    break
-                for chosen in sorted(ready, key=lambda item: item is not stop_listener):
-                    connection, _ = chosen.accept()
-                    stop_lane = chosen is stop_listener
-                    if not stop_lane and not data_slots.acquire(blocking=False):
-                        connection.close()
-                        continue
-                    connection.settimeout(2)
-                    request = None
-                    previous_sequence = service.sequence
-                    try:
-                        size, payload_size = struct.unpack("<II", read_exact(connection, 8))
-                        if not 0 < size <= MAX_REQUEST or payload_size:
-                            raise ValueError("invalid frame size")
-                        request = json.loads(read_exact(connection, size))
-                        if not isinstance(request, dict):
-                            raise ValueError("request must be an object")
-                        if stop_lane and request.get("op") not in ("stop", "health"):
-                            raise ValueError("stop lane accepts only stop or health")
+                            pending = requests.get_nowait()
+                        except Empty:
+                            continue
+                        if time.monotonic() >= pending.expires_at:
+                            pending.reply.cancel()
+                            continue
+                        if not pending.reply.set_running_or_notify_cancel():
+                            continue
+                        previous_sequence = service.sequence
                         step_started = time.monotonic()
-                        result = service.dispatch(request)
-                        binary = result.pop("_binary", b"")
-                        reply = {"ok": True, "id": request.get("id"), **result}
-                    except (ValueError, ConnectionError, TimeoutError, KeyError) as error:
-                        reply = {"ok": False, "error": type(error).__name__}
-                        if isinstance(request, dict) and request.get("op") == "command":
-                            reply.update(version="2.0.0", id=request.get("id"), command_id=request.get("command_id"),
-                                         accepted=False, status="failed",
-                                         error={"code": "invalid_movement", "message": str(error)[:512]})
-                        binary = b""
-                    if period is not None and service.sequence != previous_sequence:
-                        next_tick = max(step_started + period, time.monotonic())
-                    if stop_lane:
                         try:
-                            response(connection, reply, binary)
-                        except OSError:
-                            pass
-                        connection.close()
-                    else:
-                        threading.Thread(target=send_data, args=(connection, reply, binary), daemon=True).start()
-                if service.stopped or service.faulted:
-                    next_tick = None
-                elif period is not None and next_tick is not None and time.monotonic() >= next_tick:
-                    step_started = time.monotonic()
-                    service.tick()
-                    next_tick = max(step_started + period, time.monotonic())
-        finally:
-            socket_path.unlink(missing_ok=True)
-            stop_path.unlink(missing_ok=True)
-            service.hardware.close()
-            print("robocasa_worker_stopped", flush=True)
+                            result = service.dispatch(pending.request)
+                            reply = {"ok": True, "id": pending.request.get("id"), **result}
+                        except (ValueError, ConnectionError, TimeoutError, KeyError) as error:
+                            reply = request_error(pending.request, error)
+                        pending.reply.set_result(reply)
+                        if period is not None and service.sequence != previous_sequence:
+                            next_tick = max(step_started + period, time.monotonic())
+                        break
+
+                    if service.stopped or service.faulted:
+                        next_tick = None
+                    elif (period is not None and next_tick is not None
+                          and time.monotonic() >= next_tick and stop_requests.empty()):
+                        step_started = time.monotonic()
+                        service.tick()
+                        next_tick = max(step_started + period, time.monotonic())
+            finally:
+                closing.set()
+                for requests in (stop_requests, data_requests):
+                    while not requests.empty():
+                        requests.get_nowait().reply.cancel()
+                socket_path.unlink(missing_ok=True)
+                stop_path.unlink(missing_ok=True)
+                service.hardware.close()
+                print("robocasa_worker_stopped", flush=True)
 
 
 def main() -> None:

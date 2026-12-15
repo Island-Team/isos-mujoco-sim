@@ -38,7 +38,7 @@ std::array<int, 3> NativeCameraSize() {
   if (camera->second.kind_case() != google::protobuf::Value::kStructValue)
     throw std::invalid_argument("native camera settings must be an object");
   const auto& fields = camera->second.struct_value().fields();
-  if (fields.size() > 4 || !fields.contains("camera_width") || !fields.contains("camera_height"))
+  if (fields.size() > 5 || !fields.contains("camera_width") || !fields.contains("camera_height"))
     throw std::invalid_argument("native camera requires width and height");
   auto dimension = [&](const char* name) {
     const auto& value = fields.at(name);
@@ -59,9 +59,13 @@ std::array<int, 3> NativeCameraSize() {
       throw std::invalid_argument("invalid native JPEG quality");
     quality = static_cast<int>(value.number_value());
   }
+  if (const auto encoding = fields.find("frame_encoding"); encoding != fields.end() &&
+      (encoding->second.kind_case() != google::protobuf::Value::kStringValue ||
+       encoding->second.string_value() != "jpeg"))
+    throw std::invalid_argument("native camera only supports JPEG");
   for (const auto& [name, value] : fields)
     if (name != "camera_width" && name != "camera_height" && name != "jpeg_quality" &&
-        name != "capture_frequency_hz")
+        name != "capture_frequency_hz" && name != "frame_encoding")
       throw std::invalid_argument("unknown native camera setting");
   return {dimension("camera_width"), dimension("camera_height"), quality};
 }
