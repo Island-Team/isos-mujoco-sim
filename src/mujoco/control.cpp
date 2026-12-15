@@ -82,6 +82,13 @@ Command ParseCommand(const Struct& request) {
     if (action != "open" && action != "close")
       throw std::invalid_argument("gripper action must be open or close");
     command.close = action == "close";
+  } else if (type == kGripperPositionCommand) {
+    command.type = Command::Type::GripperMove;
+    Fields(payload, 1);
+    const double opening = Number(Required(payload, "opening_percent", Value::kNumberValue));
+    if (opening < 0 || opening > 100)
+      throw std::out_of_range("opening_percent must be in 0..100");
+    command.opening_percent = opening;
   } else {
     throw std::invalid_argument("unsupported command datatype");
   }
@@ -125,9 +132,10 @@ Command ParseEndEffectorPose(const Struct& payload) {
 
 Struct DevControl::Observe(std::string_view device) {
   const bool car = engine_.SceneProfile() == "eos_benchmark_car_navigation_v1";
-  if ((car && (device == "arm-0" || device == "gripper-0" || device == "arm-pose")) ||
+  if ((car && (device == "arm-0" || device == "gripper-0" || device == "arm-pose" ||
+               device == kObjectPoseDevice)) ||
       (device != "cam-0" && device != "base-0" && device != "arm-0" && device != "gripper-0" &&
-       device != "arm-pose"))
+       device != "arm-pose" && device != kObjectPoseDevice))
     return Result(false, "device_unavailable", "observation is unavailable in the selected scene");
 
   Struct observation;
@@ -174,6 +182,18 @@ Struct DevControl::Observe(std::string_view device) {
     (*channel)["name"].set_string_value("opening");
     (*channel)["value"].set_number_value(state.gripper_position_pct);
     (*channel)["unit"].set_string_value("%");
+  } else if (device == kObjectPoseDevice) {
+    // dev-only simulator-state observation: live world poses of all free bodies.
+    // Deliberately separate from the owner-only benchmark RPC ground truth.
+    (*fields)["type"].set_string_value(kObjectPoseState);
+    (*sample)["frame_id"].set_string_value("world");
+    auto* objects = (*payload)["objects"].mutable_list_value();
+    for (const auto& object : engine_.ObservedObjects()) {
+      auto* entry = objects->add_values()->mutable_struct_value()->mutable_fields();
+      (*entry)["name"].set_string_value(object.name);
+      auto* position = (*entry)["position_m"].mutable_list_value();
+      for (double value : object.position_m) position->add_values()->set_number_value(value);
+    }
   } else {
     (*sample)["frame_id"].set_string_value("robot_base");
     const auto array = [&](const char* name, const auto& values) {

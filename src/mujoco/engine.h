@@ -34,6 +34,10 @@ struct Command {
   bool relative_pose = false;
   bool close = false;
   double force_n = 0;
+  // Continuous gripper target, in the same direction as the `opening` channel:
+  // 0 = fully open, 100 = fully closed. Negative means unspecified, so the
+  // binary `close` field drives GripperMove as before (backward compatible).
+  double opening_percent = -1;
 };
 struct CommandResult {
   bool accepted = false;
@@ -53,6 +57,12 @@ struct Snapshot {
   double gripper_force_n = 0, gripper_position_pct = 0;
   double simulation_time_s = 0;
   std::uint64_t sequence = 0;
+};
+// dev-only: live world pose of a free (graspable) body, read straight from
+// mjData. This is simulator state for observation, NOT benchmark ground truth.
+struct ObservedObject {
+  std::string name;
+  std::array<double, 3> position_m{};
 };
 struct CameraFrame {
   int width = 0, height = 0;
@@ -95,6 +105,7 @@ class SimEngine {
   std::uint64_t ReserveManagedStopEpoch();
   std::uint64_t StopEpoch() const;
   Snapshot GetSnapshot() const;
+  std::vector<ObservedObject> ObservedObjects() const;  // dev-only, all free bodies.
   CameraFrame RenderCamera(std::optional<std::uint64_t> expected_stop_epoch = std::nullopt);
   CameraPose GetCameraPose() const;
   bool SetCameraPose(const CameraPose& pose);

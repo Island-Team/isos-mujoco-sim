@@ -22,7 +22,9 @@
 | --- | --- | --- |
 | `action` | 字符串／— | 必填，`open` 张开或 `close` 闭合。 |
 
-不接受 `close:true`、布尔类型的 `action`，也不提供力或目标百分比输入。
+不接受 `close:true`、布尔类型的 `action`；此 graph 端口不提供力或目标百分比输入。
+
+> 原生仿真器的 dev HTTP 命令通道另接受 `gripper_position_command@v0.1`，payload 为 `{"opening_percent": 0..100}`。该命令尚不是 EOS graph 数据类型；要暴露为 EOS 端口，须先在 EOS catalog 中注册数据类型与端口（跨仓库变更）。见[运行控制](../../../core/adapter_cn.md)。
 
 所有输入字段无默认值，禁止额外字段。以下示例仅为 `command` 的 payload，运行身份等信息由 EOS 在外层提供。
 

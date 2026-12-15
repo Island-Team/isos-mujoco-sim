@@ -42,6 +42,17 @@ def observation(port, device):
         connection.close()
 
 
+def observation_rejection(port, device):
+    """Fetch an observation expected to be rejected; return (status, body)."""
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    try:
+        connection.request("GET", f"/v1/observation/{device}")
+        response = connection.getresponse()
+        return response.status, json.load(response)
+    finally:
+        connection.close()
+
+
 def websocket_command(port, command):
     with socket.create_connection(("127.0.0.1", port), timeout=10) as connection:
         key = base64.b64encode(os.urandom(16)).decode()
@@ -94,6 +105,17 @@ def main():
             assert base["type"] == "base_state@v0.2" and base["payload"]["sample"]["clock"] == "simulation"
             assert observation(port, "gripper-0")["type"] == "gripper_state@v0.2"
 
+            # dev-only object-pose observation: every free body, world frame.
+            # assets/scene.xml has benchmark_object; dev/scene.xml adds three props.
+            objects = observation(port, "obj-0")
+            assert objects["type"] == "object_pose_state@v0.1", objects
+            names = {o["name"] for o in objects["payload"]["objects"]}
+            assert "benchmark_object" in names, names
+            for o in objects["payload"]["objects"]:
+                assert len(o["position_m"]) == 3, o
+            status, unknown = observation_rejection(port, "nope")
+            assert status == 404 and unknown["error"]["code"] == "device_unavailable", (status, unknown)
+
             pose = observation(port, "arm-pose")
             assert pose["type"] == "pose_state@v0.2"
             full_target = pose["payload"]
@@ -136,6 +158,14 @@ def main():
             assert http_command(port, base_command)["status"] == "succeeded"
             gripper = {"type": "gripper_binary_command@v0.2", "payload": {"action": "open"}}
             assert http_command(port, gripper)["status"] == "succeeded"
+
+            proportional = {"type": "gripper_position_command@v0.1",
+                            "payload": {"opening_percent": 50}}
+            assert http_command(port, proportional)["status"] == "succeeded"
+            bad_opening = {"type": "gripper_position_command@v0.1",
+                           "payload": {"opening_percent": 101}}
+            rejected = http_command(port, bad_opening)
+            assert rejected["error"]["code"] == "out_of_range", rejected
 
             unsupported = http_command(port, {"type": "unknown", "payload": {}})
             assert unsupported["error"]["code"] == "invalid_command", unsupported

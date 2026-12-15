@@ -496,6 +496,24 @@ Snapshot SimEngine::GetSnapshot() const {
   std::lock_guard lock(mutex_);
   return SnapshotLocked();
 }
+std::vector<ObservedObject> SimEngine::ObservedObjects() const {
+  std::lock_guard lock(mutex_);
+  std::vector<ObservedObject> objects;
+  if (!model_ || !data_) return objects;
+  // A graspable prop is any body with a free joint. Read its live world position
+  // straight from mjData; the benchmark ground-truth snapshot is not touched.
+  for (int b = 1; b < model_->nbody; ++b) {
+    const int jadr = model_->body_jntadr[b];
+    if (jadr < 0 || model_->body_jntnum[b] < 1 || model_->jnt_type[jadr] != mjJNT_FREE) continue;
+    const char* name = mj_id2name(model_, mjOBJ_BODY, b);
+    if (!name) continue;
+    ObservedObject object;
+    object.name = name;
+    for (int k = 0; k < 3; ++k) object.position_m[k] = data_->xpos[3 * b + k];
+    objects.push_back(std::move(object));
+  }
+  return objects;
+}
 Score SimEngine::GetScore() const {
   std::lock_guard lock(mutex_);
   Score s;
@@ -848,16 +866,24 @@ CommandResult SimEngine::ExecuteLocked(const Command& c,
     return {false, "timeout"};
   } else if (c.type == Command::Type::GripperMove) {
     if (!Finite(c.force_n) || c.force_n < 0) return {false, "out_of_range"};
-    gripper_target_ = c.close ? 255. : 0;
+    const bool proportional = c.opening_percent >= 0;
+    if (proportional && c.opening_percent > 100) return {false, "out_of_range"};
+    // opening_percent shares the `opening` channel direction: 0=open, 100=closed.
+    // The actuator ctrl range is 0..255 and the driver maps linearly onto that
+    // channel (verified on real physics: max deviation 2.21 pp).
+    gripper_target_ = proportional ? c.opening_percent / 100.0 * 255.0
+                                   : (c.close ? 255. : 0.);
     auto epoch = interruption_epoch_;
     double start = data_->time;
     while (data_->time - start < 2) {
       if (interruption_epoch_ != epoch) return {false, "interrupted"};
       StepLocked(10);
       auto state = SnapshotLocked();
-      if (c.close ? (state.gripper_position_pct > 88 || !state.object_held_id.empty())
-                  : state.gripper_position_pct < 8)
-        return {true, {}};
+      const bool settled =
+          proportional ? std::abs(state.gripper_position_pct - c.opening_percent) <= 4.0
+                       : (c.close ? (state.gripper_position_pct > 88 || !state.object_held_id.empty())
+                                  : state.gripper_position_pct < 8);
+      if (settled) return {true, {}};
       lock.unlock();
       std::this_thread::sleep_for(std::chrono::microseconds(100));
       lock.lock();

@@ -22,7 +22,9 @@ Both ports declare `in_process` transport, `event` delivery and `required:false`
 | --- | --- | --- |
 | `action` | string / — | Required `open` or `close`. |
 
-`close:true` and boolean `action` are rejected. There is no force or target-percentage input.
+`close:true` and boolean `action` are rejected. There is no force or target-percentage input on this graph port.
+
+> The native simulator also accepts `gripper_position_command@v0.1` with `{"opening_percent": 0..100}` on its dev HTTP command channel. That command is not yet an EOS graph datatype; exposing it as an EOS port requires registering the datatype and port in the EOS catalog first (cross-repository change). See [runtime control](../../../core/adapter.md).
 
 All input fields have no defaults; extra fields are rejected. This example is only the `command` payload. EOS supplies runtime identity outside it.
 

@@ -173,6 +173,12 @@ class SimulatorEndpoint final : public sim::SimulatorService::Service {
         command.type = Command::Type::GripperMove;
         command.close = request->gripper_move().close();
         command.force_n = request->gripper_move().force_n();
+        if (request->gripper_move().has_opening_percent()) {
+          command.opening_percent = request->gripper_move().opening_percent();
+          if (command.opening_percent < 0 || command.opening_percent > 100)
+            return {grpc::StatusCode::INVALID_ARGUMENT,
+                    "opening_percent must be in 0..100"};
+        }
         break;
       case sim::ExecuteRequest::kGripperStop:
         command.type = Command::Type::GripperStop;

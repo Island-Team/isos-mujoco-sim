@@ -10,6 +10,9 @@
 namespace eos_mujoco {
 
 inline constexpr auto kEndEffectorPoseCommand = "end_effector_pose_command@v0.1";
+inline constexpr auto kGripperPositionCommand = "gripper_position_command@v0.1";
+inline constexpr auto kObjectPoseDevice = "obj-0";
+inline constexpr auto kObjectPoseState = "object_pose_state@v0.1";
 inline constexpr double kEndEffectorTranslationLimitM = 2.0;
 std::string HardwareCommandErrorMessage(std::string_view code);
 Command ParseEndEffectorPose(const google::protobuf::Struct& payload);
