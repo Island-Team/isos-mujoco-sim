@@ -80,7 +80,7 @@ def build_graph(manifest: dict, instance: str = "primary", camera_size=(CAMERA_D
             profile.pop("observation", None)
         if part["can_observe"]:
             if role != "camera":
-                profile["adapter"]["settings"]["frequency_hz"] = 10.0
+                profile["adapter"]["settings"]["frequency_hz"] = 45.0
             # Discovery uses the standard primary output, regardless of port order.
             output, data_class = ("frame", "image") if role == "camera" else ("observation", "observation")
             observation = next((port for port in definition["outputs"]

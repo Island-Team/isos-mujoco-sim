@@ -166,6 +166,29 @@ class WorkerTests(unittest.TestCase):
                         service.dispatch(command | changed)
                 self.assertEqual(hardware.steps, 1)
 
+    def test_arm_delta_brakes_once_then_returns_to_idle_rate(self):
+        class Hardware(FakeHardware):
+            idle_steps = 0
+            def advance_idle(self):
+                self.idle_steps += 1
+
+        hardware = Hardware()
+        service = Service(hardware)
+        command = {"op": "command", "node": "robocasa/arm/right-arm", "lease_ms": 50,
+                   "command_id": "arm-step", "values": {"position": [0, 0, 0.25],
+                                                        "rotation": [0, 0, 0]}}
+        self.assertEqual(service.tick(), 1 / 45)
+        first = service.dispatch(command)
+        self.assertTrue(first["accepted"])
+        self.assertEqual(service.tick(), 0.05)
+        self.assertEqual(service.dispatch(command), first)
+        self.assertEqual(service.tick(), 1 / 45)
+        self.assertEqual((hardware.steps, hardware.idle_steps), (2, 2))
+        self.assertEqual(len(hardware.commands), 1)
+        service.dispatch({"op": "stop"})
+        service.tick()
+        self.assertEqual((hardware.steps, hardware.idle_steps), (3, 2))
+
     def test_standard_lease_rejects_unavailable_or_invalid_timestep(self):
         for timestep in (None, 0, -1, float("nan"), float("inf"), True, "50"):
             hardware = FakeHardware()
@@ -258,8 +281,9 @@ class WorkerTests(unittest.TestCase):
         env_module.create_env = lambda **kwargs: calls.append(kwargs) or Env()
         body_module = ModuleType("robocasa_core.body")
         class HardwareStub:
-            def __init__(self, env, sizes):
+            def __init__(self, env, sizes, *, command_period_s):
                 self.env, self.sizes = env, sizes
+                self.command_period_s = command_period_s
             def reset(self, seed):
                 self.seed = seed
             def manifest(self):
@@ -270,9 +294,11 @@ class WorkerTests(unittest.TestCase):
                 "robocasa_core.body": body_module}):
             hardware = create_hardware("CloseFridge", 42, assets, 1280, 720, robot="TestRobot")
         self.assertEqual(hardware.seed, 42)
+        self.assertEqual(hardware.command_period_s, 0.05)
         self.assertEqual(calls[0]["camera_widths"], 1280)
         self.assertEqual(calls[0]["camera_heights"], 720)
         self.assertEqual(calls[0]["robots"], "TestRobot")
+        self.assertEqual(calls[0]["control_freq"], 45)
         self.assertEqual(calls[0]["camera_names"], [])
 
     def test_camera_observation_uses_bounded_binary_payload(self):

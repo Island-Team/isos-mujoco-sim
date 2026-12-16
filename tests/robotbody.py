@@ -62,6 +62,47 @@ class Environment:
 
 
 class BodyTests(unittest.TestCase):
+  def test_managed_idle_clock_preserves_command_and_simulation_time(self):
+    env = Environment({"torso": controller(1)})
+    env.control_timestep = 1 / 45
+    env.model_timestep = .002
+    body = BodyHardware(env, command_period_s=.05)
+    body.reset(42)
+    self.assertEqual(body.command_step_ms, 50)
+    steps = []
+    for _ in range(45):
+      before = body.measurement_time_ns
+      body.advance_idle()
+      steps.append(body.measurement_time_ns - before)
+    self.assertEqual(steps.count(22_000_000), 40)
+    self.assertEqual(steps.count(24_000_000), 5)
+    self.assertEqual(body.measurement_time_ns, 1_000_000_000)
+    body.control("robocasa/torso/torso", {"motion": [.25]})
+    with self.assertRaisesRegex(HardwareError, "pending command"):
+      body.advance_idle()
+    body.advance()
+    self.assertEqual(body.measurement_time_ns, 1_050_000_000)
+    self.assertEqual(env.control_timestep, 1 / 45)
+    self.assertEqual(env.actions[-1].tolist(), [.25])
+    body.advance_idle()
+    self.assertEqual(env.actions[-1].tolist(), [0.0])
+
+  def test_managed_failure_restores_environment_period_and_fences_idle(self):
+    env = Environment({"torso": controller(1)})
+    env.control_timestep = 1 / 45
+    env.model_timestep = .002
+    body = BodyHardware(env, command_period_s=.05)
+    body.reset(42)
+    with patch.object(env, "step", side_effect=RuntimeError("step failure")):
+      with self.assertRaisesRegex(RuntimeError, "step failure"):
+        body.advance()
+    self.assertEqual(env.control_timestep, 1 / 45)
+    with self.assertRaisesRegex(HardwareError, "not ready"):
+      body.advance_idle()
+    body.reset(42)
+    body.advance_idle()
+    self.assertEqual(body.measurement_time_ns, 22_000_000)
+
   def test_managed_physics_renders_only_requested_camera_once_per_step(self):
     env = Environment({"torso": controller(1)})
     camera = "robocasa/camera/free"
@@ -195,7 +236,7 @@ class BodyTests(unittest.TestCase):
     self.assertEqual(torso["hardware_id"], "torso-0")
     for member in graph["members"]:
       settings = graph["nodes"][member["node"]]["adapter"]["settings"]
-      self.assertEqual(settings["frequency_hz"], 10.0)
+      self.assertEqual(settings["frequency_hz"], 45.0)
     self.assertEqual(body.measurement_clock, "simulation")
     self.assertEqual(body.measurement_time_ns, 100_000_000)
     env.sim.data.time += 100  # No measurement occurred: cached sample time stays put.

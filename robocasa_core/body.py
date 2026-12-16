@@ -34,8 +34,11 @@ def _slug(name: str) -> str:
 class BodyHardware:
   """Serialize access to one raw RoboCasa environment and its discovered body."""
 
-  def __init__(self, env: Any, camera_sizes: dict[str, tuple[int, int]] | None = None):
+  def __init__(self, env: Any, camera_sizes: dict[str, tuple[int, int]] | None = None,
+               *, command_period_s: float | None = None):
     self._env = env
+    self._command_period_s = command_period_s
+    self._idle_remainder = 0.0
     self._camera_sizes = camera_sizes or {}
     if len(env.robots) != 1:
       raise HardwareError("RoboCasa adapter supports one robot per world")
@@ -189,7 +192,8 @@ class BodyHardware:
 
   @property
   def command_step_ms(self) -> float:
-    value = self._env.control_timestep * 1000
+    period = self._command_period_s
+    value = (self._env.control_timestep if period is None else period) * 1000
     if not math.isfinite(value) or value <= 0:
       raise HardwareError("invalid command timestep")
     return value
@@ -227,6 +231,7 @@ class BodyHardware:
     self._pending.clear()
     self._base_twist = None
     self._latched.clear()
+    self._idle_remainder = 0.0
     self._mode = -1.0
     self._env.rng = np.random.default_rng(seed)
     self._observation = self._filter(self._env.reset())
@@ -435,7 +440,34 @@ class BodyHardware:
     """Advance managed physics and sample joints without rendering cameras."""
     self._advance(capture_cameras=False)
 
-  def _advance(self, *, capture_cameras: bool) -> None:
+  def advance_idle(self) -> None:
+    """Sample a managed idle tick without consuming a queued command."""
+    if self._pending:
+      raise HardwareError("idle step would consume a pending command")
+    self._advance(capture_cameras=False, idle=True)
+
+  def _step_environment(self, action: np.ndarray, idle: bool):
+    if self._command_period_s is None:
+      return self._env.step(action)
+    # robosuite truncates control_timestep / model_timestep. Carry fractional
+    # idle steps so 45 ticks still integrate a whole simulated second.
+    nominal = self._env.control_timestep
+    period = self._command_period_s
+    if idle:
+      physics = self._env.model_timestep
+      steps = nominal / physics + self._idle_remainder
+      count = round(steps)
+      if count < 1 or int(count * physics / physics) != count:
+        raise HardwareError("unsupported idle physics timestep")
+      self._idle_remainder = steps - count
+      period = count * physics
+    try:
+      self._env.control_timestep = period
+      return self._env.step(action)
+    finally:
+      self._env.control_timestep = nominal
+
+  def _advance(self, *, capture_cameras: bool, idle: bool = False) -> None:
     self._ready()
     action = np.zeros(self._controller.action_limits[0].shape, dtype=np.float64)
     for name, controller in self._controller.part_controllers.items():
@@ -479,7 +511,7 @@ class BodyHardware:
     if type(self._controller).__name__ == "HybridMobileBase":
       action[-1] = self._mode
     try:
-      raw, _, done, _ = self._env.step(action)
+      raw, _, done, _ = self._step_environment(action, idle)
       self._observation = self._filter(raw, capture_cameras=capture_cameras)
       self._record_measurement_time()
       self._done = bool(done)

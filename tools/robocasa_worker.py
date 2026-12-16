@@ -25,6 +25,8 @@ import time
 from typing import Any
 
 
+ROBOCASA_IDLE_HZ = 45
+ROBOCASA_COMMAND_PERIOD_S = 0.050
 MAX_REQUEST = 65536
 DATA_IO_WORKERS = 8
 STOP_IO_WORKERS = 2
@@ -135,12 +137,13 @@ def create_hardware(task: str, seed: int, assets: str, width: int, height: int,
 
     selected_robot = robot or os.environ.get("ISOS_ROBOCASA_ROBOT", "PandaOmron")
     env = create_env(env_name=task, robots=selected_robot, seed=seed, split="target",
-                     generative_textures=False, camera_names=[], renderer="mujoco", render_camera=None,
+                     control_freq=ROBOCASA_IDLE_HZ, generative_textures=False,
+                     camera_names=[], renderer="mujoco", render_camera=None,
                      camera_widths=width, camera_heights=height)
     sizes = camera_sizes if camera_sizes is not None else {
         device: (width, height) for device in CAMERA_NODES}
     env.reset()  # RoboCasa constructs controllers during its first reset.
-    hardware = BodyHardware(env, sizes)
+    hardware = BodyHardware(env, sizes, command_period_s=ROBOCASA_COMMAND_PERIOD_S)
     hardware.reset(seed)
     print(json.dumps({"event": "robot_manifest", **hardware.manifest()}), flush=True)
     return hardware
@@ -156,6 +159,7 @@ class Service:
         self.faulted = False
         self.commands: dict[str, dict[str, Any]] = {}
         self.sequence = 0
+        self._settle_arm = False
         self._record_measurement()
         self.manifest_digest = hardware.manifest_digest() if hasattr(hardware, "manifest_digest") else ""
         self.generation_id = os.environ.get("ISOS_PACKAGE_GENERATION", "")
@@ -166,10 +170,12 @@ class Service:
         if self.measurement_clock not in ("simulation", "monotonic", "system") or type(self.measurement_time_ns) is not int or self.measurement_time_ns < 0:
             raise ValueError("invalid hardware measurement clock")
 
-    def _advance(self) -> None:
+    def _advance(self, *, idle: bool = False) -> None:
         """Advance one control step under the service's hardware lock."""
         try:
             advance = getattr(self.hardware, "advance", self.hardware.step)
+            if idle:
+                advance = getattr(self.hardware, "advance_idle", advance)
             advance()
             self.sequence += 1
             self._record_measurement()
@@ -177,15 +183,20 @@ class Service:
             self.faulted = True
             raise
 
-    def tick(self) -> None:
+    def tick(self) -> float:
         """Advance with the hardware's neutral or latched inputs."""
         with self.lock:
+            idle_period = 1 / ROBOCASA_IDLE_HZ
             if self.stopped or self.faulted:
-                return
+                return idle_period
+            # The first neutral arm step brakes the preceding delta. Shortening
+            # that step changes the settled displacement even at equal input.
+            settle, self._settle_arm = self._settle_arm, False
             try:
-                self._advance()
+                self._advance(idle=not settle)
             except Exception:
                 logging.exception("RoboCasa autonomous control step failed")
+            return self.hardware.command_step_ms / 1000 if settle else idle_period
 
     def _supports_camera_control(self, node: object) -> bool:
         if node != "robocasa/camera/free" or not hasattr(self.hardware, "camera_control"):
@@ -325,6 +336,7 @@ class Service:
                                   "message": "simulation step outcome uncertain"},
                     }
                 else:
+                    self._settle_arm = group == "arm" and mode == "command"
                     result = {"accepted": True, "status": "succeeded",
                               "timestamp_ns": self.measurement_time_ns}
                 result.update(version="2.0.0", sequence=self.sequence, generation_id=self.generation_id,
@@ -424,7 +436,7 @@ def serve(socket_path: Path, service: Service, stop_event: threading.Event | Non
     period = service.hardware.command_step_ms / 1000 if realtime else None
     if period is not None and (not math.isfinite(period) or period <= 0):
         raise ValueError("invalid simulation control period")
-    next_tick = time.monotonic() + period if period is not None else None
+    next_tick = time.monotonic() + 1 / ROBOCASA_IDLE_HZ if realtime else None
     socket_path.parent.mkdir(parents=True, exist_ok=True)
     if socket_path.exists():
         raise ValueError("socket path already exists")
@@ -506,8 +518,8 @@ def serve(socket_path: Path, service: Service, stop_event: threading.Event | Non
                     elif (period is not None and next_tick is not None
                           and time.monotonic() >= next_tick and stop_requests.empty()):
                         step_started = time.monotonic()
-                        service.tick()
-                        next_tick = max(step_started + period, time.monotonic())
+                        interval = service.tick()
+                        next_tick = max(step_started + interval, time.monotonic())
             finally:
                 closing.set()
                 for requests in (stop_requests, data_requests):
