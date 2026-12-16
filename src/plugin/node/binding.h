@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -14,8 +15,10 @@
 #include "isos_node_v2.h"
 
 namespace mujoco::node {
+struct CameraFrame;
+class CameraCapture;
 enum class DeviceKind { Camera, Base, Manipulator, Gripper, Torso, Unknown };
-}
+}  // namespace mujoco::node
 
 struct isos_node_handle {
   void* host_context = nullptr;
@@ -56,15 +59,17 @@ void set(Struct* object, const char* name, double value);
 bool parse(const std::uint8_t* bytes, std::size_t length, Struct* result);
 bool exchange(isos_node_handle* node, const char* op, Struct* response,
               std::vector<unsigned char>* payload, const Struct* extra = nullptr,
-              bool allow_rejection = false, std::string_view endpoint = {});
+              bool allow_rejection = false, std::string_view endpoint = {},
+              std::stop_token stop = {});
 
 std::unique_ptr<isos_node_handle> bind(const std::uint8_t* config, std::size_t length);
 int32_t emit_output(isos_node_handle* node, const Struct& output, std::size_t limit);
 int32_t start_impl(isos_node_handle* node);
 int32_t health_impl(isos_node_handle* node);
-int32_t observe_impl(isos_node_handle* node);
+int32_t observe_impl(isos_node_handle* node, CameraFrame* pending = nullptr,
+                     std::stop_token stop = {});
 int32_t command_impl(isos_node_handle* node, const std::uint8_t* bytes, std::size_t length);
 int32_t stop_impl(isos_node_handle* node);
 int32_t stop_managed(isos_node_handle* node, const std::uint8_t* bytes, std::size_t length,
-                     const isos_node_host_v2& host);
+                     const isos_node_host_v2& host, CameraCapture* capture);
 }  // namespace mujoco::node

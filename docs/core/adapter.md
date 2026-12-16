@@ -235,6 +235,12 @@ For normalized RoboCasa movement, the `0.2.8` plugin forwards `lease_ms` as an o
 
 RoboCasa actuator replies carry the command ID and report acceptance and status for every device. Validation failures return an error on the original request. If stepping fails after control is queued, the worker retains the uncertain result for that command ID and refuses new movement.
 
+### Managed RoboCasa capture
+
+Each current v2 RoboCasa capture instance owns a [worker](../../src/plugin/node/capture.cpp) scheduled by the operating system. EOS polls one slot per instance. The first poll starts a read. While it is pending, polls return without queueing another request. The worker reads and encodes one complete envelope under the device lock. It never calls the host. A later poll delivers the result on the EOS thread and starts the next read after acceptance. This can add a polling interval to delivery. A failed read or rejected publication returns an error without committing a sequence. A subsequent poll can retry.
+
+The capture socket has a single 1000 ms deadline across connect, request and response. A valid Stop fence interrupts outstanding I/O, discards unpublished data and joins the worker before the camera proof. Destruction also joins. Control-only nodes, body observations, native cameras and compatibility calls retain their existing execution paths. Simulation and rendering stay on the RoboCasa service thread.
+
 ## Virtual camera control
 
 The unpublished 0.2.8 candidate advertises `virtual-camera-control-v1` in device-specific `health` only for native `cam-0` and RoboCasa `robocasa/camera/free`. The graph explicitly connects the IsOS camera control node through EOS camera-control ingress to the package camera `control` input. EOS resolves the exact applied camera service endpoint and owns browser session admission, exclusive control, sequence fencing and release. The dedicated camera service owner handles the declared event input; it is not passed to actuator Dispatcher or the generic native-plugin callback. This private route changes only spectator rendering; it does not admit robot commands or advance physics. Agent cameras never advertise the feature.

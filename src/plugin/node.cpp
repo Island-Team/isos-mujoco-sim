@@ -1,6 +1,7 @@
 #include <memory>
 
 #include "node/binding.h"
+#include "node/capture.h"
 
 namespace {
 using namespace mujoco::node;
@@ -66,6 +67,7 @@ extern "C" const isos_node_api_v1* isos_node_v1(void) { return &api; }
 struct isos_node_v2_handle {
   const isos_node_host_v2* host = nullptr;
   std::unique_ptr<isos_node_handle> node;
+  std::unique_ptr<mujoco::node::CameraCapture> capture;
 };
 
 namespace {
@@ -92,7 +94,13 @@ int32_t create_v2(const std::uint8_t* config, std::size_t length, const isos_nod
 }
 int32_t start_v2(isos_node_v2_handle* handle) noexcept {
   try {
-    return handle ? start_impl(handle->node.get()) : -1;
+    if (!handle || handle->capture || start_impl(handle->node.get()) != 0) return -1;
+    auto* node = handle->node.get();
+    if (node->kind == DeviceKind::Camera && !node->camera_control_only &&
+        node->service_instance == "robocasa" && !node->legacy_contract) {
+      handle->capture = std::make_unique<CameraCapture>(node);
+    }
+    return 0;
   } catch (...) {
     return -1;
   }
@@ -103,7 +111,7 @@ int32_t observe_v2(isos_node_v2_handle* handle, const std::uint8_t* bytes,
     if (!handle || !handle->node) return -1;
     Struct request;
     if (bytes && length && !parse(bytes, length, &request)) return -1;
-    return observe_impl(handle->node.get());
+    return handle->capture ? handle->capture->poll() : observe_impl(handle->node.get());
   } catch (...) {
     return -1;
   }
@@ -128,7 +136,9 @@ int32_t health_v2(isos_node_v2_handle* handle) noexcept {
 int32_t stop_v2(isos_node_v2_handle* handle, const std::uint8_t* bytes,
                 std::size_t length) noexcept {
   try {
-    return handle ? stop_managed(handle->node.get(), bytes, length, *handle->host) : -1;
+    return handle ? stop_managed(handle->node.get(), bytes, length, *handle->host,
+                                 handle->capture.get())
+                  : -1;
   } catch (...) {
     return -1;
   }
