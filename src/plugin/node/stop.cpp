@@ -1,6 +1,7 @@
 #include <google/protobuf/util/json_util.h>
 
 #include "binding.h"
+#include "capture.h"
 
 namespace mujoco::node {
 int32_t stop_impl(isos_node_handle* node) {
@@ -12,12 +13,15 @@ int32_t stop_impl(isos_node_handle* node) {
 }
 
 int32_t stop_managed(isos_node_handle* node, const std::uint8_t* bytes, std::size_t length,
-                     const isos_node_host_v2& host) {
+                     const isos_node_host_v2& host, CameraCapture* capture) {
   if (!node) return -1;
-  std::lock_guard lock(node->mutex);
   Struct fence;
   if (!parse(bytes, length, &fence) || string_field(fence, "run_id") != node->run_id) return -1;
   if (!node->revision.empty() && string_field(fence, "revision") != node->revision) return -1;
+  // An invalid fence must leave capture running. Join before taking the
+  // device lock, which may still be held by a blocked camera exchange.
+  if (capture) capture->stop();
+  std::lock_guard lock(node->mutex);
   Struct proof;
   set(&proof, "run_id", node->run_id);
   set(&proof, "revision", node->revision);

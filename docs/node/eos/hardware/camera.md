@@ -103,6 +103,8 @@ The preset uses adapter `mujoco-v2`. Set `adapter.settings.service_instance` to 
 
 Unavailable service/rendering, invalid frame data or oversized output fails observation. Stop quiesces camera callbacks; it does not prove robot motion has stopped.
 
+**Managed RoboCasa capture.** The current v2 adapter starts capture on the first poll and can return successfully without a frame while capture is pending. Each poll delivers at most one completed frame. The sample retains its original source time. See [capture scheduling and Stop](../../../core/adapter.md#managed-robocasa-capture).
+
 ### RoboCasa differences
 
 The same node type has the following preset devices. The adapter publishes the configured encoding with `sample.clock:"simulation"`. RGB8 mode publishes the exact packed RGB bytes in the image contract. It fails observation if the frame exceeds its payload budget. JPEG quality applies only in JPEG mode.

@@ -8,6 +8,7 @@
 #include <unordered_set>
 
 #include "binding.h"
+#include "capture.h"
 
 namespace mujoco::node {
 namespace {
@@ -41,10 +42,10 @@ std::vector<unsigned char> encode_jpeg(const std::vector<unsigned char>& rgb, in
 }  // namespace
 
 namespace {
-int32_t observe_robocasa(isos_node_handle* node) {
+int32_t observe_robocasa(isos_node_handle* node, CameraFrame* pending, std::stop_token stop) {
   Struct reply;
   std::vector<unsigned char> binary;
-  if (!exchange(node, "observe", &reply, &binary)) return -1;
+  if (!exchange(node, "observe", &reply, &binary, nullptr, false, {}, stop)) return -1;
   const Struct* values = object_field(reply, "values");
   const auto* sequence = field(reply, "sequence");
   const auto* timestamp = field(reply, "timestamp_ns");
@@ -157,11 +158,16 @@ int32_t observe_robocasa(isos_node_handle* node) {
       if (4 * ((binary.size() + 2) / 3) > node->max_output_bytes) return -1;
       set(data, "encoding", "rgb8");
       google::protobuf::Base64Escape(
-          google::protobuf::StringPiece(reinterpret_cast<const char*>(binary.data()), binary.size()),
+          google::protobuf::StringPiece(reinterpret_cast<const char*>(binary.data()),
+                                        binary.size()),
           (*data->mutable_fields())["data"].mutable_string_value());
-      const auto emitted = emit_output(node, envelope, node->max_output_bytes);
-      if (emitted == 0) ++node->frame_sequence;
-      return emitted;
+      CameraFrame frame;
+      if (!google::protobuf::util::MessageToJsonString(envelope, &frame.json).ok() ||
+          frame.json.size() > node->max_output_bytes)
+        return -1;
+      if (!pending) return frame.publish(node);
+      *pending = std::move(frame);
+      return 0;
     }
     set(data, "encoding", "jpeg");
     for (int quality = node->jpeg_quality; quality >= 1; quality /= 2) {
@@ -177,29 +183,9 @@ int32_t observe_robocasa(isos_node_handle* node) {
       if (!google::protobuf::util::MessageToJsonString(envelope, &json).ok()) return -1;
       if (json.size() > node->max_output_bytes) continue;
 
-      const auto emitted = node->emit(
-          node->host_context, reinterpret_cast<const std::uint8_t*>(json.data()), json.size());
-      if (emitted != 0) return emitted;
-
-      ++node->frame_sequence;
-      if (quality < node->jpeg_quality && node->log) {
-        const auto now = std::chrono::steady_clock::now();
-        if (now >= node->next_jpeg_warning) {
-          constexpr std::uint32_t warning_level = 3;
-          char message[192];
-          const int length = std::snprintf(
-              message, sizeof(message),
-              "jpeg_quality_reduced: frame sequence %llu, requested quality %d, delivered quality "
-              "%d, payload budget %zu bytes",
-              static_cast<unsigned long long>(node->frame_sequence), node->jpeg_quality, quality,
-              node->max_output_bytes);
-          if (length > 0 && static_cast<std::size_t>(length) < sizeof(message)) {
-            node->next_jpeg_warning = now + std::chrono::seconds(30);
-            node->log(node->host_context, warning_level,
-                      reinterpret_cast<const std::uint8_t*>(message), length);
-          }
-        }
-      }
+      CameraFrame frame{std::move(json), quality};
+      if (!pending) return frame.publish(node);
+      *pending = std::move(frame);
       return 0;
     }
     return -1;
@@ -331,12 +317,39 @@ int32_t observe_native(isos_node_handle* node) {
 }
 }  // namespace
 
-int32_t observe_impl(isos_node_handle* node) {
+int32_t CameraFrame::publish(isos_node_handle* node) const {
+  const auto emitted = node->emit(node->host_context,
+                                  reinterpret_cast<const std::uint8_t*>(json.data()), json.size());
+  if (emitted != 0) return emitted;
+  ++node->frame_sequence;
+  if (quality > 0 && quality < node->jpeg_quality && node->log) {
+    const auto now = std::chrono::steady_clock::now();
+    if (now >= node->next_jpeg_warning) {
+      constexpr std::uint32_t warning_level = 3;
+      char message[192];
+      const int length = std::snprintf(
+          message, sizeof(message),
+          "jpeg_quality_reduced: frame sequence %llu, requested quality %d, delivered quality "
+          "%d, payload budget %zu bytes",
+          static_cast<unsigned long long>(node->frame_sequence), node->jpeg_quality, quality,
+          node->max_output_bytes);
+      if (length > 0 && static_cast<std::size_t>(length) < sizeof(message)) {
+        node->next_jpeg_warning = now + std::chrono::seconds(30);
+        node->log(node->host_context, warning_level, reinterpret_cast<const std::uint8_t*>(message),
+                  length);
+      }
+    }
+  }
+  return 0;
+}
+
+int32_t observe_impl(isos_node_handle* node, CameraFrame* pending, std::stop_token stop) {
   if (!node) return -1;
   std::lock_guard lock(node->mutex);
   if (!node->started || node->stopped || node->camera_control_only) return -1;
   // Protobuf Struct numbers must preserve the stream counter exactly as JSON integers.
   if (node->kind == DeviceKind::Camera && node->frame_sequence >= 9007199254740991ULL) return -1;
-  return node->service_instance == "robocasa" ? observe_robocasa(node) : observe_native(node);
+  return node->service_instance == "robocasa" ? observe_robocasa(node, pending, stop)
+                                              : observe_native(node);
 }
 }  // namespace mujoco::node
